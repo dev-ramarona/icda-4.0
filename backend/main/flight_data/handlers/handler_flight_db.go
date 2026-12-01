@@ -280,7 +280,9 @@ func GetAgregates(find bson.M, sort bson.D, page, limit int) (
 	// Proyeksi field lama hanya untuk 1 halaman kalau memungkinkan
 	base, shape, pageFirst := flightStages(find, sort)
 	if pageFirst {
-		return handlerPublic.GetPagedataThen[modelFlight.FlightAgregates](flightCollection, base, shape, page, limit)
+		// Semua filter di field lama: total cukup countDocuments (pakai index)
+		pre, _ := legacyMatch(find)
+		return handlerPublic.GetPageCount[modelFlight.FlightAgregates](flightCollection, pre, base, shape, page, limit)
 	}
 	return handlerPublic.GetPagedata[modelFlight.FlightAgregates](flightCollection, append(base, shape...), page, limit)
 }

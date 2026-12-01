@@ -175,3 +175,42 @@ func GetPagedataThen[T any](
 	}
 	return finalres, nil
 }
+
+// GetPageCount mengambil satu halaman data + total baris.
+// Total dihitung dengan countDocuments(countFilter), bukan $facet + $count:
+// kalau filter tercakup index, MongoDB cukup menghitung dari index tanpa
+// membuka dokumen. Data & total diambil bersamaan.
+// pipeline = stage sebelum paging (biasanya $match + $sort),
+// after    = stage yang cukup dijalankan untuk satu halaman (mis. $project).
+// Hasil kosong TIDAK dianggap error.
+func GetPageCount[T any](collection string, countFilter bson.M,
+	pipeline, after mongo.Pipeline, page, limit int) (modelPublic.PublicPagedata[T], error) {
+	out := modelPublic.PublicPagedata[T]{Data: []T{}}
+	page = max(page, 1)
+	limit = max(limit, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	table := Client.Database(MongoDBName).Collection(collection)
+
+	totalDone := make(chan error, 1)
+	go func() {
+		n, err := table.CountDocuments(ctx, countFilter)
+		out.Total = n
+		totalDone <- err
+	}()
+
+	stages := make(mongo.Pipeline, 0, len(pipeline)+len(after)+2)
+	stages = append(stages, pipeline...)
+	stages = append(stages,
+		bson.D{{Key: "$skip", Value: (page - 1) * limit}},
+		bson.D{{Key: "$limit", Value: limit}})
+	stages = append(stages, after...)
+	cursor, err := table.Aggregate(ctx, stages)
+	if err == nil {
+		err = cursor.All(ctx, &out.Data)
+	}
+	if countErr := <-totalDone; err == nil {
+		err = countErr
+	}
+	return out, err
+}

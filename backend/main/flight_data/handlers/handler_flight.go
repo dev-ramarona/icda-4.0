@@ -191,6 +191,25 @@ func Insight(c *gin.Context) {
 		}
 	}
 
+	// Trend periode panjang (kalau dipilih) dijalankan bersamaan dengan
+	// query insight utama. Filter disalin supaya tidak dibaca bersamaan.
+	chartPeriod := trendPeriod(c.Query("trend_period"))
+	type trendResult struct {
+		rows []modelFlight.FlightInsightTrend
+		err  error
+	}
+	trendDone := make(chan trendResult, 1)
+	if chartPeriod != periodDaily {
+		findTrend := bson.M{}
+		for k, v := range findGeneral {
+			findTrend[k] = v
+		}
+		go func() {
+			rows, err := GetTrendPeriod(findTrend, chartPeriod, rawDateOfTravel)
+			trendDone <- trendResult{rows, err}
+		}()
+	}
+
 	// get insight
 	slcInsight, err := GetInsight(findGeneral, findSpesific, bson.D{}, 1, 0)
 	if err != nil {
@@ -208,12 +227,12 @@ func Insight(c *gin.Context) {
 	}
 
 	// Data chart trend sesuai periode pilihan. KPI card tetap memakai harian.
-	chartPeriod := trendPeriod(c.Query("trend_period"))
 	trendChart := trendInsight
 	if chartPeriod != periodDaily {
-		trendChart, err = GetTrendPeriod(findGeneral, chartPeriod, rawDateOfTravel)
-		if err != nil {
-			log.Printf("trend %s gagal: %v", chartPeriod, err)
+		res := <-trendDone
+		trendChart = res.rows
+		if res.err != nil {
+			log.Printf("trend %s gagal: %v", chartPeriod, res.err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "trend not available"})
 			return
 		}

@@ -12,7 +12,6 @@ import (
 	handlerPublic "backend/public/handlers"
 	"context"
 	"log"
-	"sync"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -103,20 +102,9 @@ func legacyMatch(find bson.M) (pre, post bson.M) {
 }
 
 // Cost per hour per airline dari apndix_costph, dipakai kalau
-// dokumen flight tidak punya costph. Di-cache 10 menit.
-var costCache struct {
-	sync.Mutex
-	expr    bson.M
-	expires time.Time
-}
-
+// dokumen flight tidak punya costph. Dibaca setiap query (hanya beberapa
+// dokumen) supaya perubahan di Master Data langsung berlaku.
 func costFallback() bson.M {
-	costCache.Lock()
-	defer costCache.Unlock()
-	if costCache.expr != nil && time.Now().Before(costCache.expires) {
-		return costCache.expr
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	branches := bson.A{}
@@ -143,8 +131,6 @@ func costFallback() bson.M {
 	if len(branches) > 0 {
 		expr = bson.M{"$switch": bson.M{"branches": branches, "default": 0}}
 	}
-	costCache.expr = expr
-	costCache.expires = time.Now().Add(10 * time.Minute)
 	return expr
 }
 

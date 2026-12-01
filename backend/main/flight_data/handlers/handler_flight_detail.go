@@ -20,12 +20,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const detailCollection = "psglst_psgdtl"
@@ -269,19 +269,9 @@ func detailColumns(fields []string) []detailColumn {
 	return cols
 }
 
-// Kursi gratis per airline+konfigurasi (apndix_seatsa), cache 10 menit
-var seatFree struct {
-	sync.Mutex
-	set     map[string]bool
-	expires time.Time
-}
-
+// Kursi gratis per airline+konfigurasi (apndix_seatsa). Dibaca setiap request
+// (±500 dokumen kecil) supaya perubahan di Master Data langsung berlaku.
 func seatFreeSet() map[string]bool {
-	seatFree.Lock()
-	defer seatFree.Unlock()
-	if seatFree.set != nil && time.Now().Before(seatFree.expires) {
-		return seatFree.set
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	set := map[string]bool{}
@@ -302,8 +292,6 @@ func seatFreeSet() map[string]bool {
 	if err != nil {
 		log.Printf("apndix_seatsa gagal dibaca: %v", err)
 	}
-	seatFree.set = set
-	seatFree.expires = time.Now().Add(10 * time.Minute)
 	return set
 }
 
@@ -457,27 +445,11 @@ func DetailFormats(c *gin.Context) {
 		return
 	}
 	pre, _ := legacyMatch(findRole)
-	var rng []struct {
-		First int32 `bson:"first"`
-		Last  int32 `bson:"last"`
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection(flightCollection)
-	cursor, err := table.Aggregate(ctx, mongo.Pipeline{
-		{{Key: "$match", Value: pre}},
-		{{Key: "$group", Value: bson.M{"_id": nil, "first": bson.M{"$min": "$datefl"}, "last": bson.M{"$max": "$datefl"}}}},
-	})
-	if err == nil {
-		err = cursor.All(ctx, &rng)
-	}
+	rng, err := flightDateRange(pre)
 	if err != nil {
 		log.Printf("rentang tanggal detail gagal dibaca: %v", err)
 	}
-	var first, last int32
-	if len(rng) > 0 {
-		first, last = rng[0].First, rng[0].Last
-	}
+	first, last := rng[0], rng[1]
 	c.JSON(http.StatusOK, gin.H{"formats": list, "first_date": first, "last_date": last})
 }
 
@@ -566,13 +538,12 @@ func Details(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	limit = min(max(limit, 1), 100)
-	base := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"$and": conds}}},
+	match := bson.M{"$and": conds}
+	rows, err := handlerPublic.GetPageCount[bson.M](detailCollection, match, mongo.Pipeline{
+		{{Key: "$match", Value: match}},
 		{{Key: "$sort", Value: bson.D{{Key: "datefl", Value: 1}, {Key: "prmkey", Value: 1}}}},
-	}
-	after := mongo.Pipeline{{{Key: "$project", Value: project}}}
-	rows, err := handlerPublic.GetPagedataThen[bson.M](detailCollection, base, after, page, limit)
-	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
+	}, mongo.Pipeline{{{Key: "$project", Value: project}}}, page, limit)
+	if err != nil {
 		log.Printf("detail %s gagal: %v", format.Key, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "detail not available"})
 		return
@@ -600,4 +571,29 @@ func Details(c *gin.Context) {
 		"columns": detailColumns(format.Fields),
 		"details": gin.H{"data": data, "total": rows.Total},
 	})
+}
+
+// flightDateRange: tanggal pertama & terakhir di psglst_psgsmr untuk filter
+// tsb. Dua query sort+limit 1 (memakai index flstat+datefl kalau ada),
+// bukan $group yang membaca semua dokumen.
+func flightDateRange(match bson.M) ([2]int32, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection(flightCollection)
+	var out [2]int32
+	for i, dir := range []int{1, -1} {
+		var row struct {
+			Date int32 `bson:"datefl"`
+		}
+		opts := options.FindOne().SetSort(bson.D{{Key: "datefl", Value: dir}}).SetProjection(bson.M{"datefl": 1})
+		err := table.FindOne(ctx, match, opts).Decode(&row)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return out, nil
+		}
+		if err != nil {
+			return out, err
+		}
+		out[i] = row.Date
+	}
+	return out, nil
 }
