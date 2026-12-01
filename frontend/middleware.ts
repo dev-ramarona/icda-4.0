@@ -2,7 +2,12 @@ import { jwtVerify } from "jose";
 import { backendFetch } from "./lib/backend";
 import { NextRequest, NextResponse } from "next/server";
 import type { TokenPair } from "./lib/session";
-import { cookieSecure } from "./lib/cookie";
+import {
+  accessCookieChunks,
+  accessCookieStale,
+  cookieSecure,
+  readAccessCookie,
+} from "./lib/cookie";
 
 // Function async validation token
 async function checkAccessToken(token: string | undefined) {
@@ -39,7 +44,7 @@ export async function middleware(req: NextRequest) {
   if (!isProtected) return NextResponse.next();
 
   // next if access token valid
-  const accessToken = req.cookies.get("access_token")?.value;
+  const accessToken = readAccessCookie((name) => req.cookies.get(name)?.value);
   if (await checkAccessToken(accessToken)) return NextResponse.next();
 
   // Process refresh token
@@ -48,7 +53,11 @@ export async function middleware(req: NextRequest) {
     const tokens = await getRefreshTokens(refreshToken);
     if (tokens) {
       // Updete header cookie token for first trigger
-      const newAccessToken = `access_token=${tokens.access_token}`;
+      // Token besar dipecah ke beberapa cookie (lihat lib/cookie.ts)
+      const chunks = accessCookieChunks(tokens.access_token);
+      const newAccessToken = chunks
+        .map(({ name, value }) => `${name}=${value}`)
+        .join("; ");
       const newRefreshToken = `refresh_token=${tokens.refresh_token}`;
       const requestHeaders = new Headers(req.headers);
       requestHeaders.set("cookie", `${newAccessToken}; ${newRefreshToken}`);
@@ -56,12 +65,17 @@ export async function middleware(req: NextRequest) {
 
       // Updete header cookie token for next trigger
       const secure = cookieSecure(req.headers.get("x-forwarded-proto"));
-      res.cookies.set("access_token", tokens.access_token, {
-        httpOnly: true,
-        secure,
-        sameSite: "strict",
-        path: "/",
-        maxAge: tokens.expires_in,
+      chunks.forEach(({ name, value }) =>
+        res.cookies.set(name, value, {
+          httpOnly: true,
+          secure,
+          sameSite: "strict",
+          path: "/",
+          maxAge: tokens.expires_in,
+        }),
+      );
+      accessCookieStale(chunks.length).forEach((name) => {
+        if (req.cookies.has(name)) res.cookies.delete(name);
       });
       res.cookies.set("refresh_token", tokens.refresh_token, {
         httpOnly: true,

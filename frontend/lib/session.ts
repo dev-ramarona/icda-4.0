@@ -6,7 +6,13 @@ import "server-only";
 import { menuClaimType } from "@/app/private/user/models/model";
 import { jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
-import { cookieSecure } from "./cookie";
+import {
+  ACCESS_COOKIE,
+  accessCookieChunks,
+  accessCookieStale,
+  cookieSecure,
+  readAccessCookie,
+} from "./cookie";
 import { redirect } from "next/navigation";
 
 // Model get refresh token
@@ -20,12 +26,19 @@ export interface TokenPair {
 export async function setSessionCookies(tokens: TokenPair) {
   const store = await cookies();
   const secure = cookieSecure((await headers()).get("x-forwarded-proto"));
-  store.set("access_token", tokens.access_token, {
-    httpOnly: true,
-    secure,
-    sameSite: "strict",
-    path: "/",
-    maxAge: tokens.expires_in,
+  // Token besar dipecah ke beberapa cookie (lihat lib/cookie.ts)
+  const chunks = accessCookieChunks(tokens.access_token);
+  chunks.forEach(({ name, value }) =>
+    store.set(name, value, {
+      httpOnly: true,
+      secure,
+      sameSite: "strict",
+      path: "/",
+      maxAge: tokens.expires_in,
+    }),
+  );
+  accessCookieStale(chunks.length).forEach((name) => {
+    if (store.has(name)) store.delete(name);
   });
 
   store.set("refresh_token", tokens.refresh_token, {
@@ -50,7 +63,10 @@ export type payloadJWT = {
 // Clear cookies
 export async function clearAllToken() {
   const store = await cookies();
-  store.delete("access_token");
+  store.delete(ACCESS_COOKIE);
+  accessCookieStale(1).forEach((name) => {
+    if (store.has(name)) store.delete(name);
+  });
   store.delete("refresh_token");
   redirect("/global/login");
 }
@@ -58,7 +74,7 @@ export async function clearAllToken() {
 // Get cookies
 export async function getAccessToken() {
   const store = await cookies();
-  return store.get("access_token")?.value ?? "";
+  return readAccessCookie((name) => store.get(name)?.value);
 }
 
 // Get cookies
