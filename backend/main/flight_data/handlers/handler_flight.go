@@ -204,11 +204,19 @@ func Insight(c *gin.Context) {
 	trendInsight := []modelFlight.FlightInsightTrend{}
 	for _, trend := range insight.Trend {
 		parseDate, _ := time.Parse("060102", strconv.Itoa(int(trend.Date)))
-		trend.Dot = parseDate.Format("02-Jan")
-		trend.Lf = round(trend.Lf*100, 1)
-		trend.Flh = round(trend.Flh, 2)
-		trend.ProfitPrstnc = round(trend.ProfitPrstnc*100, 1)
-		trendInsight = append(trendInsight, trend)
+		trendInsight = append(trendInsight, finalizeTrend(trend, parseDate.Format("02-Jan")))
+	}
+
+	// Data chart trend sesuai periode pilihan. KPI card tetap memakai harian.
+	chartPeriod := trendPeriod(c.Query("trend_period"))
+	trendChart := trendInsight
+	if chartPeriod != periodDaily {
+		trendChart, err = GetTrendPeriod(findGeneral, chartPeriod, rawDateOfTravel)
+		if err != nil {
+			log.Printf("trend %s gagal: %v", chartPeriod, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "trend not available"})
+			return
+		}
 	}
 
 	// KPI: hari terakhir dibanding rata-rata hari-hari sebelumnya
@@ -236,16 +244,16 @@ func Insight(c *gin.Context) {
 			ProfitPrstncprv: round(safeDiv(float64(prev.ProfitFlight), float64(prev.Flight))*100, 1),
 			Flight:          last.Flight,
 			Flightprv:       int32(math.Round(safeDiv(float64(prev.Flight), prevDays))),
-			Rph:    last.Rph,
-			Rphprv: safeDiv(prev.Rev, prev.Flh),
-			Rpp:    last.Rpp,
-			Rppprv: safeDiv(prev.Rev, float64(prev.Pax)),
-			Pax:    last.Pax,
-			Paxprv: int32(math.Round(safeDiv(float64(prev.Pax), prevDays))),
-			Lf:     last.Lf,
-			Lfprv:  round(safeDiv(float64(prev.Pax), float64(prev.Seat))*100, 1),
-			Flh:    last.Flh,
-			Flhprv: round(safeDiv(prev.Flh, prevDays), 2),
+			Rph:             last.Rph,
+			Rphprv:          safeDiv(prev.Rev, prev.Flh),
+			Rpp:             last.Rpp,
+			Rppprv:          safeDiv(prev.Rev, float64(prev.Pax)),
+			Pax:             last.Pax,
+			Paxprv:          int32(math.Round(safeDiv(float64(prev.Pax), prevDays))),
+			Lf:              last.Lf,
+			Lfprv:           round(safeDiv(float64(prev.Pax), float64(prev.Seat))*100, 1),
+			Flh:             last.Flh,
+			Flhprv:          round(safeDiv(prev.Flh, prevDays), 2),
 		}
 	}
 
@@ -273,10 +281,12 @@ func Insight(c *gin.Context) {
 
 	// Result
 	c.JSON(http.StatusOK, gin.H{
-		"card_kpi":    kpiInsight,
-		"trend_revph": trendInsight,
-		"top_bottom":  topbotInsight,
-		"time_bucket": tbucketInsight})
+		"card_kpi":     kpiInsight,
+		"trend_revph":  trendInsight,
+		"trend_chart":  trendChart,
+		"trend_period": chartPeriod,
+		"top_bottom":   topbotInsight,
+		"time_bucket":  tbucketInsight})
 }
 
 // Get Agregates view

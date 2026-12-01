@@ -23,7 +23,7 @@ export default function ChartInsight({
         <AssetLayoutFix className="h-full w-full">
           <TrendChartInsight
             querys={querys}
-            dataInsight={dataInsight.trend_revph}
+            dataInsight={dataInsight.trend_chart ?? dataInsight.trend_revph}
             expanded={true}
           />
         </AssetLayoutFix>

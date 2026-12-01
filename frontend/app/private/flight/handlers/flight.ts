@@ -88,6 +88,7 @@ export async function GroupInsight(
     topbot: querys.topbot_rank,
     topbot_period: querys.topbot_period || "monthly",
     topbot_value: querys.topbot_value || "score",
+    trend_period: querys.trend_period,
   });
   const res = await backendFetch<any>(`/icda/v1/flight/insight${query}`, {
     accessToken: token,

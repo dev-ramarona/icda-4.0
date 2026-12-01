@@ -3,6 +3,7 @@ export type queryFlightType = {
   region_insight: string;
   insight_dot: string;
   trend_metric: string;
+  trend_period: string; // daily | dow | weekly | monthly
   topbot_rank: string;
   topbot_period: string;
   topbot_value: string;
@@ -124,7 +125,9 @@ export type detailsType = {
 
 export type InsightType = {
   card_kpi: InsightTypeKpi;
-  trend_revph: InsightTypeTrend[];
+  trend_revph: InsightTypeTrend[]; // harian 31 hari (dipakai KPI)
+  trend_chart?: InsightTypeTrend[]; // data chart trend sesuai trend_period
+  trend_period?: string;
   top_bottom: InsightTypeTopbot[];
   time_bucket: InsightTypeTbucket[];
 };

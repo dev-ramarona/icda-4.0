@@ -4,9 +4,12 @@ import (
 	modelFlight "backend/main/flight_data/models"
 	handlerPublic "backend/public/handlers"
 	modelPublic "backend/public/models"
+	"context"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // Get Initial
@@ -47,55 +50,7 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 	pipeline = append(pipeline, bson.D{{Key: "$facet", Value: bson.M{
 
 		// Trend rev per hour
-		"trend_revph": bson.A{
-			bson.M{"$match": findSpesific["find_date"]},
-
-			// agregasi per route
-			bson.M{"$group": bson.D{
-				{Key: "_id", Value: "$date_operating"},
-				{Key: "day", Value: bson.D{{Key: "$first", Value: "$day_operating"}}},
-
-				// each day
-				{Key: "flight", Value: bson.D{{Key: "$sum", Value: 1}}},
-				{Key: "seat", Value: bson.D{{Key: "$sum", Value: "$total_seat_configuration"}}},
-				{Key: "pax", Value: bson.D{{Key: "$sum", Value: "$total_passenger"}}},
-				{Key: "flh", Value: bson.D{{Key: "$sum", Value: "$flight_hour"}}},
-				{Key: "rev", Value: bson.D{{Key: "$sum", Value: "$total_revenue"}}},
-				{Key: "cargo", Value: bson.D{{Key: "$sum", Value: "$cargo_revenue"}}},
-				{Key: "cost", Value: bson.D{{Key: "$sum", Value: bson.D{
-					{Key: "$multiply", Value: bson.A{"$cost_perhour", "$flight_hour"}}}}}},
-				{Key: "profit_flight", Value: bson.D{{Key: "$sum", Value: bson.D{
-					{Key: "$cond", Value: bson.A{bson.D{{Key: "$gte", Value: bson.A{
-						"$revenue_perhour", "$cost_perhour"}}}, 1, 0}}}}}},
-			}},
-
-			// metrik turunan (pakai field hasil $group)
-			bson.M{"$addFields": bson.D{
-				{Key: "date", Value: "$_id"},
-				{Key: "cph", Value: bson.D{{Key: "$cond", Value: bson.A{
-					bson.D{{Key: "$gt", Value: bson.A{"$flh", 0}}},
-					bson.D{{Key: "$divide", Value: bson.A{"$cost", "$flh"}}}, 0}}}},
-
-				// each day
-				{Key: "lf", Value: bson.D{{Key: "$cond", Value: bson.A{
-					bson.D{{Key: "$gt", Value: bson.A{"$seat", 0}}},
-					bson.D{{Key: "$divide", Value: bson.A{"$pax", "$seat"}}}, 0}}}},
-				{Key: "rph", Value: bson.D{{Key: "$cond", Value: bson.A{
-					bson.D{{Key: "$gt", Value: bson.A{"$flh", 0}}},
-					bson.D{{Key: "$divide", Value: bson.A{"$rev", "$flh"}}}, 0}}}},
-				{Key: "rpp", Value: bson.D{{Key: "$cond", Value: bson.A{
-					bson.D{{Key: "$gt", Value: bson.A{"$pax", 0}}},
-					bson.D{{Key: "$divide", Value: bson.A{"$rev", "$pax"}}}, 0}}}},
-				{Key: "profit", Value: bson.D{{Key: "$subtract", Value: bson.A{"$rev", "$cost"}}}},
-				{Key: "profit_prstnc", Value: bson.D{{Key: "$cond", Value: bson.A{
-					bson.D{{Key: "$gt", Value: bson.A{"$flight", 0}}},
-					bson.D{{Key: "$divide", Value: bson.A{"$profit_flight", "$flight"}}}, 0}}}},
-			}},
-
-			// filter sort limit data
-			bson.M{"$sort": bson.M{"date": 1}},
-			bson.M{"$project": bson.M{"_id": 0}},
-		},
+		"trend_revph": trendStages(findSpesific["find_date"]),
 
 		// Top and bottom
 		"top_bottom": bson.A{
@@ -329,3 +284,86 @@ func GetAgregates(find bson.M, sort bson.D, page, limit int) (
 	}
 	return handlerPublic.GetPagedata[modelFlight.FlightAgregates](flightCollection, append(base, shape...), page, limit)
 }
+
+// trendStages: agregasi per tanggal (dipakai trend harian insight dan
+// trend periode panjang: day to day / week to week / month to month)
+func trendStages(match any) bson.A {
+	return bson.A{
+		bson.M{"$match": match},
+
+		// agregasi per tanggal
+		bson.M{"$group": bson.D{
+			{Key: "_id", Value: "$date_operating"},
+			{Key: "day", Value: bson.D{{Key: "$first", Value: "$day_operating"}}},
+
+			// each day
+			{Key: "flight", Value: bson.D{{Key: "$sum", Value: 1}}},
+			{Key: "seat", Value: bson.D{{Key: "$sum", Value: "$total_seat_configuration"}}},
+			{Key: "pax", Value: bson.D{{Key: "$sum", Value: "$total_passenger"}}},
+			{Key: "flh", Value: bson.D{{Key: "$sum", Value: "$flight_hour"}}},
+			{Key: "rev", Value: bson.D{{Key: "$sum", Value: "$total_revenue"}}},
+			{Key: "cargo", Value: bson.D{{Key: "$sum", Value: "$cargo_revenue"}}},
+			{Key: "cost", Value: bson.D{{Key: "$sum", Value: bson.D{
+				{Key: "$multiply", Value: bson.A{"$cost_perhour", "$flight_hour"}}}}}},
+			{Key: "profit_flight", Value: bson.D{{Key: "$sum", Value: bson.D{
+				{Key: "$cond", Value: bson.A{bson.D{{Key: "$gte", Value: bson.A{
+					"$revenue_perhour", "$cost_perhour"}}}, 1, 0}}}}}},
+		}},
+
+		// metrik turunan (pakai field hasil $group)
+		bson.M{"$addFields": bson.D{
+			{Key: "date", Value: "$_id"},
+			{Key: "cph", Value: bson.D{{Key: "$cond", Value: bson.A{
+				bson.D{{Key: "$gt", Value: bson.A{"$flh", 0}}},
+				bson.D{{Key: "$divide", Value: bson.A{"$cost", "$flh"}}}, 0}}}},
+
+			// each day
+			{Key: "lf", Value: bson.D{{Key: "$cond", Value: bson.A{
+				bson.D{{Key: "$gt", Value: bson.A{"$seat", 0}}},
+				bson.D{{Key: "$divide", Value: bson.A{"$pax", "$seat"}}}, 0}}}},
+			{Key: "rph", Value: bson.D{{Key: "$cond", Value: bson.A{
+				bson.D{{Key: "$gt", Value: bson.A{"$flh", 0}}},
+				bson.D{{Key: "$divide", Value: bson.A{"$rev", "$flh"}}}, 0}}}},
+			{Key: "rpp", Value: bson.D{{Key: "$cond", Value: bson.A{
+				bson.D{{Key: "$gt", Value: bson.A{"$pax", 0}}},
+				bson.D{{Key: "$divide", Value: bson.A{"$rev", "$pax"}}}, 0}}}},
+			{Key: "profit", Value: bson.D{{Key: "$subtract", Value: bson.A{"$rev", "$cost"}}}},
+			{Key: "profit_prstnc", Value: bson.D{{Key: "$cond", Value: bson.A{
+				bson.D{{Key: "$gt", Value: bson.A{"$flight", 0}}},
+				bson.D{{Key: "$divide", Value: bson.A{"$profit_flight", "$flight"}}}, 0}}}},
+		}},
+
+		// filter sort limit data
+		bson.M{"$sort": bson.M{"date": 1}},
+		bson.M{"$project": bson.M{"_id": 0}},
+	}
+}
+
+// GetTrendDays: trend per tanggal untuk rentang bebas (periode panjang).
+// find = filter role + airline/region + date_operating rentang tsb.
+func GetTrendDays(find bson.M, match bson.M) ([]modelFlight.FlightInsightTrend, error) {
+	pipeline := flightSource(find, nil)
+	for _, stage := range trendStages(match) {
+		// tiap stage berupa bson.M dengan satu key, mongo.Pipeline butuh bson.D
+		for key, value := range stage.(bson.M) {
+			pipeline = append(pipeline, bson.D{{Key: key, Value: value}})
+		}
+	}
+	// Rentang sampai 12 bulan: query langsung dengan batas waktu lebih longgar
+	// dari GetPagedata (5 detik), tanpa $facet/count yang tidak perlu.
+	ctx, cancel := context.WithTimeout(context.Background(), trendTimeout)
+	defer cancel()
+	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection(flightCollection)
+	cursor, err := table.Aggregate(ctx, pipeline, options.Aggregate().SetAllowDiskUse(true))
+	if err != nil {
+		return nil, err
+	}
+	rows := []modelFlight.FlightInsightTrend{}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// Batas waktu query trend periode panjang (month to month bisa beberapa detik)
+const trendTimeout = 30 * time.Second

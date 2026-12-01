@@ -54,8 +54,8 @@ const METRICS: Record<
     sub: "lf",
   },
   profit: {
-    label: "Daily profit",
-    title: "Daily profit and loss",
+    label: "Profit",
+    title: "Profit and loss",
     bar: "profit",
     sub: "lf",
   },
@@ -68,11 +68,22 @@ const METRICS: Record<
   },
   cargo: {
     label: "Cargo",
-    title: "Cargo revenue per day",
+    title: "Cargo revenue",
     bar: "cargo",
     sub: "flight",
   },
 };
+
+// Periode chart (dikelompokkan di backend, lihat handler_flight_trend.go)
+type Period = "daily" | "dow" | "weekly" | "monthly";
+const PERIODS: Record<Period, { label: string; unit: string; prefix: string }> =
+  {
+    daily: { label: "Daily", unit: "day", prefix: "Daily" },
+    dow: { label: "Day to day", unit: "week", prefix: "Same weekday" },
+    weekly: { label: "Week to week", unit: "week", prefix: "Weekly" },
+    monthly: { label: "Month to month", unit: "month", prefix: "Monthly" },
+  };
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
 export default function TrendChartInsight({
   querys,
@@ -88,7 +99,12 @@ export default function TrendChartInsight({
       ? (querys.trend_metric as Metric)
       : "rph";
   const cfg = METRICS[metric];
-  const [queryReplace] = HandleQueryReplace();
+  const period: Period =
+    (querys.trend_period as Period) in PERIODS
+      ? (querys.trend_period as Period)
+      : "daily";
+  const per = PERIODS[period];
+  const [queryReplace, waitPeriod] = HandleQueryReplace();
 
   // Mobile shows the last 10 days only
   const isMobile = LibHookMobile();
@@ -124,14 +140,46 @@ export default function TrendChartInsight({
       >
         <div className="flex w-full flex-col items-center justify-between gap-y-2 pb-2 text-center text-slate-600 md:items-start md:text-left">
           <div>
-            <div className="text-lg font-semibold">{cfg.title}</div>
+            <div className="text-lg font-semibold">
+              {per.prefix}{" "}
+              {cfg.title.charAt(0).toLowerCase() + cfg.title.slice(1)}
+            </div>
             <div className="text-xs text-slate-500">
-              Last {dataNow.length} days up to {querys.insight_dot}
+              {period === "dow"
+                ? `Every ${dataNow[dataNow.length - 1]?.day ?? "same weekday"}, last ${plural(dataNow.length, "week")}`
+                : `Last ${plural(dataNow.length, per.unit)}`}{" "}
+              up to {querys.insight_dot}
               {(cfg.compare || metric === "profit") &&
-                ` · ${badDays} day${badDays === 1 ? "" : "s"} ${
+                ` · ${badDays} of ${plural(dataNow.length, period === "dow" ? "day" : per.unit)} ${
                   metric === "profit" ? "in loss" : "below cost"
                 }`}
             </div>
+          </div>
+
+          {/* Period switch: tiap hari, hari yang sama tiap minggu, mingguan, bulanan */}
+          <div
+            className={`flex flex-wrap justify-center gap-1 rounded-lg bg-white p-0.5 ring-1 ring-slate-200 ${waitPeriod ? "opacity-60" : ""}`}
+            role="tablist"
+            aria-label="Trend period"
+          >
+            {(Object.keys(PERIODS) as Period[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={key === period}
+                onClick={() =>
+                  queryReplace({ trend_period: key === "daily" ? null : key })
+                }
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold duration-200 ${
+                  key === period
+                    ? "bg-slate-700 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {PERIODS[key].label}
+              </button>
+            ))}
           </div>
 
           {/* Metric switch: labelled buttons instead of raw codes */}
@@ -319,6 +367,19 @@ function paddedDomain(
   return [min, max];
 }
 
+// Sumbu kiri (uang) untuk bar: puncak = nilai tertinggi (bar tertinggi
+// menyentuh atas chart) dan dasar diturunkan BAR_BASE x rentang data di
+// bawah nilai terendah. Makin besar BAR_BASE, makin tinggi semua bar
+// (tetap tidak mulai dari 0 supaya naik-turun harian terlihat).
+const BAR_BASE = 0.6;
+function barDomain(values: number[]): [number, number] {
+  if (values.length === 0) return [0, 1];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  if (max === min) return paddedDomain(values);
+  return [min - (max - min) * BAR_BASE, max];
+}
+
 // Combined chart: money on the left axis, LF % / flights on the right axis,
 // so revenue and traffic can be read together (naik-turun bersamaan)
 const MainChart = memo(function MainChart({
@@ -337,12 +398,13 @@ const MainChart = memo(function MainChart({
       return "url(#trendLow)";
     return "url(#trendHigh)";
   };
-  const leftDomain = paddedDomain(
-    data.flatMap((row) => [
+  const leftValues = data
+    .flatMap((row) => [
       Number(row[cfg.bar]),
       ...(cfg.compare ? [Number(row[cfg.compare])] : []),
-    ]),
-  );
+    ])
+    .filter((v) => Number.isFinite(v));
+  const leftDomain = barDomain(leftValues);
   const rightDomain = paddedDomain(
     data.map((row) => Number(row[cfg.sub])),
     isLf ? [0, 100] : [0, Infinity],
