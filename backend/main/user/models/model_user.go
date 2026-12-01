@@ -112,14 +112,27 @@ type UserToken struct {
 type UserRefresh struct {
 	RefreshToken string `bson:"refresh_token" json:"refresh_token"`
 }
+
+// UserJWT: FormatKey, PermitKey dan Menus TIDAK ditulis langsung ke token,
+// melainkan dikompres ke Pack (lihat utilUser.GenerateJWTAccess). Tanpa itu
+// token role besar >4 KB: ditolak browser (batas cookie) dan load balancer
+// (batas header). ParseToken mengisi kembali ketiga field ini dari Pack.
 type UserJWT struct {
 	Username  string          `json:"username"`
 	NameFull  string          `json:"namefull"`
+	FormatKey []string        `json:"formatkey,omitempty"`
+	PermitKey []string        `json:"permitkey,omitempty"`
+	Menus     []UserMenuClaim `json:"menus,omitempty"`
+	Pack      string          `json:"pack,omitempty"`
+	Role      string          `json:"role"`
+	jwt.RegisteredClaims
+}
+
+// UserJWTPack isi Pack sebelum dikompres
+type UserJWTPack struct {
 	FormatKey []string        `json:"formatkey"`
 	PermitKey []string        `json:"permitkey"`
 	Menus     []UserMenuClaim `json:"menus"`
-	Role      string          `json:"role"`
-	jwt.RegisteredClaims
 }
 type UserCaps struct {
 	Role    string            `bson:"role" json:"role"`

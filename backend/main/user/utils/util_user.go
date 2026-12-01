@@ -2,7 +2,12 @@ package utilUser
 
 import (
 	mdlUsrconf "backend/main/user/models"
+	"bytes"
+	"compress/flate"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -82,13 +87,19 @@ func RateLimitLogin() gin.HandlerFunc {
 
 // Generate JWT Access
 func GenerateJWTAccess(user mdlUsrconf.UserAccounts, role mdlUsrconf.UserRoles, menus []mdlUsrconf.UserMenuClaim, tokenTTL time.Duration, secret string) (string, error) {
-	claims := mdlUsrconf.UserJWT{
-		Username:  user.Username,
-		NameFull:  user.NameFull,
+	pack, err := packClaims(mdlUsrconf.UserJWTPack{
 		FormatKey: role.Formats,
 		PermitKey: role.Permits,
 		Menus:     menus,
-		Role:      user.Role,
+	})
+	if err != nil {
+		return "", err
+	}
+	claims := mdlUsrconf.UserJWT{
+		Username: user.Username,
+		NameFull: user.NameFull,
+		Pack:     pack,
+		Role:     user.Role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenTTL)),
 			IssuedAt:  jwt.NewNumericDate(time.Now())}}
@@ -128,5 +139,59 @@ func ParseToken(tokenStr string, secret []byte) (*mdlUsrconf.UserJWT, error) {
 	if err != nil || !token.Valid {
 		return nil, errors.New("token tidak valid")
 	}
+	if claims.Pack != "" {
+		pack, err := unpackClaims(claims.Pack)
+		if err != nil {
+			return nil, errors.New("token tidak valid")
+		}
+		claims.FormatKey = pack.FormatKey
+		claims.PermitKey = pack.PermitKey
+		claims.Menus = pack.Menus
+		claims.Pack = ""
+	}
 	return claims, nil
+}
+
+// Batas hasil dekompresi (pengaman zip bomb; token asli hanya beberapa KB)
+const packMaxSize = 1 << 20
+
+// packClaims: JSON -> deflate -> base64url. Daftar permit sangat berulang
+// (PMT_MASTER_GET_..._DATA_VIEW) sehingga turun ~80%. Frontend membuka
+// dengan cara yang sama di lib/session.ts (zlib.inflateRawSync).
+func packClaims(pack mdlUsrconf.UserJWTPack) (string, error) {
+	raw, err := json.Marshal(pack)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	zw, err := flate.NewWriter(&buf, flate.BestCompression)
+	if err != nil {
+		return "", err
+	}
+	if _, err = zw.Write(raw); err != nil {
+		return "", err
+	}
+	if err = zw.Close(); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf.Bytes()), nil
+}
+
+func unpackClaims(s string) (mdlUsrconf.UserJWTPack, error) {
+	var pack mdlUsrconf.UserJWTPack
+	data, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return pack, err
+	}
+	zr := flate.NewReader(bytes.NewReader(data))
+	defer zr.Close()
+	raw, err := io.ReadAll(io.LimitReader(zr, packMaxSize+1))
+	if err != nil {
+		return pack, err
+	}
+	if len(raw) > packMaxSize {
+		return pack, errors.New("pack terlalu besar")
+	}
+	err = json.Unmarshal(raw, &pack)
+	return pack, err
 }

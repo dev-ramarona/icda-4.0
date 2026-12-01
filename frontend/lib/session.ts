@@ -14,6 +14,7 @@ import {
   readAccessCookie,
 } from "./cookie";
 import { redirect } from "next/navigation";
+import { inflateRawSync } from "node:zlib";
 
 // Model get refresh token
 export interface TokenPair {
@@ -83,6 +84,17 @@ export async function getRefreshToken() {
   return store.get("refresh_token")?.value ?? "";
 }
 
+// Buka claim "pack": base64url -> inflate (deflate raw) -> JSON
+function unpackClaims(pack: string) {
+  const raw = inflateRawSync(Buffer.from(pack, "base64url"), {
+    maxOutputLength: 1 << 20, // pengaman; isi asli hanya beberapa KB
+  });
+  return JSON.parse(raw.toString("utf8")) as Pick<
+    payloadJWT,
+    "formatkey" | "permitkey" | "menus"
+  >;
+}
+
 // Verify and breakdown token
 export async function verifyAccessToken(token: string) {
   const accessSecretKey = new TextEncoder().encode(
@@ -90,8 +102,12 @@ export async function verifyAccessToken(token: string) {
   );
   try {
     const { payload } = await jwtVerify(token, accessSecretKey);
+    // Format, permit, dan menu dikompres di claim "pack" (lihat backend
+    // utilUser.packClaims) supaya token tetap kecil. Token lama tanpa
+    // pack masih dibaca dari field biasa.
+    const { pack, ...rest } = payload as payloadJWT & { pack?: string };
+    const data: payloadJWT = pack ? { ...rest, ...unpackClaims(pack) } : rest;
     // Token lama (sebelum format icda_7) belum punya menus
-    const data = payload as payloadJWT;
     return {
       ...data,
       menus: data.menus ?? [],
