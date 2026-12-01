@@ -35,6 +35,7 @@ export type masterTableType = {
   read_only: boolean;
   can_create: boolean;
   can_update: boolean;
+  can_download?: boolean;
 };
 
 export type masterRowType = Record<string, unknown> & { id?: string };

@@ -40,6 +40,7 @@ export default function Configure({
   tabs,
   canCreate,
   canUpdate,
+  canDownload,
   countAccounts,
   querys,
 }: {
@@ -58,6 +59,7 @@ export default function Configure({
   tabs: string[];
   canCreate: boolean;
   canUpdate: boolean;
+  canDownload?: boolean;
   countAccounts: number;
   querys: queryUserType;
 }) {
@@ -113,6 +115,7 @@ export default function Configure({
           roleSet={roleSet}
           searchVal={querys.search}
           canCreate={canCreate}
+          canDownload={canDownload}
         />
       ) : querys.config === "formats" ? (
         <SearchConfigure
@@ -120,6 +123,7 @@ export default function Configure({
           formatSet={formatSet}
           searchVal={querys.search}
           canCreate={canCreate}
+          canDownload={canDownload}
         />
       ) : querys.config === "permits" ? (
         <SearchConfigure
@@ -127,6 +131,7 @@ export default function Configure({
           permitSet={permitSet}
           searchVal={querys.search}
           canCreate={canCreate}
+          canDownload={canDownload}
         />
       ) : (
         <SearchConfigure
@@ -134,6 +139,7 @@ export default function Configure({
           accountSet={accountSet}
           searchVal={querys.search}
           canCreate={canCreate}
+          canDownload={canDownload}
         />
       )}
 

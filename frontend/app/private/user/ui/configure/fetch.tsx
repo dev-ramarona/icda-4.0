@@ -83,6 +83,7 @@ export default async function FetchConfigure({
       tabs={tabs}
       canCreate={can(PermitUser.create)}
       canUpdate={can(PermitUser.update)}
+      canDownload={can(PermitUser.download)}
     />
   );
 }

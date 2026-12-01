@@ -453,31 +453,39 @@ func DetailFormats(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"formats": list, "first_date": first, "last_date": last})
 }
 
-// GET /flight/details: data penumpang sesuai format
-func Details(c *gin.Context) {
+// detailQuery: format + filter + proyeksi untuk tabel detail dan download.
+// action = "VIEW" atau "DOWNLOAD" (permit per sub format). Return false
+// kalau response error sudah ditulis.
+func detailQuery(c *gin.Context, action string) (modelUser.UserFormats, bson.M, bson.M, bool) {
+	var format modelUser.UserFormats
 	claims, ok := handlerPublic.GetClaims(c)
 	if !ok {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
-		return
+		return format, nil, nil, false
 	}
 
 	// Format harus termasuk yang boleh dipakai user
 	formats, err := allowedDetailFormats(claims)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "format not available"})
-		return
+		return format, nil, nil, false
 	}
 	idx := slices.IndexFunc(formats, func(f modelUser.UserFormats) bool { return f.Key == c.Query("format") })
 	if idx < 0 {
 		c.JSON(http.StatusForbidden, gin.H{"error": "format tidak tersedia untuk user ini"})
-		return
+		return format, nil, nil, false
 	}
-	format := formats[idx]
+	format = formats[idx]
+	if action != "VIEW" && !slices.Contains(claims.PermitKey, "SUPER") &&
+		!slices.Contains(claims.PermitKey, "PMT_FLIGHT_GET_"+format.Sub+"_DETAIL_"+action) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
+		return format, nil, nil, false
+	}
 
 	// Filter role (region) diterjemahkan ke field lama
 	findRole, ok := roleFilter(c)
 	if !ok {
-		return
+		return format, nil, nil, false
 	}
 	pre, _ := splitFilter(findRole)
 	conds := bson.A{}
@@ -491,14 +499,14 @@ func Details(c *gin.Context) {
 	end, endTime, errEnd := parseDateOperating(c.DefaultQuery("date_end", c.Query("date_start")))
 	if errStart != nil || errEnd != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "date_start dan date_end wajib (YYYY-MM-DD)"})
-		return
+		return format, nil, nil, false
 	}
 	if endTime.Before(startTime) {
 		start, end, startTime, endTime = end, start, endTime, startTime
 	}
 	if endTime.Sub(startTime) > (detailMaxDays-1)*24*time.Hour {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("rentang tanggal maksimal %d hari", detailMaxDays)})
-		return
+		return format, nil, nil, false
 	}
 	conds = append(conds, bson.M{"datefl": bson.M{"$gte": start, "$lte": end}})
 
@@ -534,14 +542,32 @@ func Details(c *gin.Context) {
 			project[f] = 1
 		}
 	}
+	return format, bson.M{"$and": conds}, project, true
+}
 
+// Urutan baris detail (tabel & download sama)
+var detailSort = bson.D{{Key: "datefl", Value: 1}, {Key: "prmkey", Value: 1}}
+
+// Kursi gratis hanya dibaca kalau format memakai status SA
+func detailFree(format modelUser.UserFormats) map[string]bool {
+	if slices.Contains(format.Fields, "status_sa") || slices.Contains(format.Fields, "note_sa") {
+		return seatFreeSet()
+	}
+	return nil
+}
+
+// GET /flight/details: data penumpang sesuai format
+func Details(c *gin.Context) {
+	format, match, project, ok := detailQuery(c, "VIEW")
+	if !ok {
+		return
+	}
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	limit = min(max(limit, 1), 100)
-	match := bson.M{"$and": conds}
 	rows, err := handlerPublic.GetPageCount[bson.M](detailCollection, match, mongo.Pipeline{
 		{{Key: "$match", Value: match}},
-		{{Key: "$sort", Value: bson.D{{Key: "datefl", Value: 1}, {Key: "prmkey", Value: 1}}}},
+		{{Key: "$sort", Value: detailSort}},
 	}, mongo.Pipeline{{{Key: "$project", Value: project}}}, page, limit)
 	if err != nil {
 		log.Printf("detail %s gagal: %v", format.Key, err)
@@ -550,10 +576,7 @@ func Details(c *gin.Context) {
 	}
 
 	// Field turunan & hanya kirim kolom format
-	var free map[string]bool
-	if slices.Contains(format.Fields, "status_sa") || slices.Contains(format.Fields, "note_sa") {
-		free = seatFreeSet()
-	}
+	free := detailFree(format)
 	data := make([]bson.M, 0, len(rows.Data))
 	for _, row := range rows.Data {
 		derive(row, format.Fields, free)
@@ -571,6 +594,43 @@ func Details(c *gin.Context) {
 		"columns": detailColumns(format.Fields),
 		"details": gin.H{"data": data, "total": rows.Total},
 	})
+}
+
+// GET /flight/details/download: semua baris detail (filter sama) sebagai CSV
+func DetailsDownload(c *gin.Context) {
+	format, match, project, ok := detailQuery(c, "DOWNLOAD")
+	if !ok {
+		return
+	}
+	cols := []handlerPublic.CSVColumn{}
+	for _, col := range detailColumns(format.Fields) {
+		cols = append(cols, handlerPublic.CSVColumn{Key: col.Key, Label: col.Label, Kind: csvKind(col.Kind)})
+	}
+	free := detailFree(format)
+	name := fmt.Sprintf("detail-%s-%s-%s", format.Key, c.Query("date_start"), c.DefaultQuery("date_end", c.Query("date_start")))
+	handlerPublic.StreamCSV(c, name, cols, detailCollection, mongo.Pipeline{
+		{{Key: "$match", Value: match}},
+		{{Key: "$sort", Value: detailSort}},
+		{{Key: "$project", Value: project}},
+	}, func(doc bson.M) []string {
+		derive(doc, format.Fields, free)
+		return handlerPublic.CSVRow(doc, cols)
+	})
+}
+
+// Jenis kolom detail -> jenis nilai CSV
+func csvKind(kind string) string {
+	switch kind {
+	case kindDate:
+		return handlerPublic.CSVDate
+	case kindMonth:
+		return handlerPublic.CSVMonth
+	case kindDateTime:
+		return handlerPublic.CSVDateTime
+	case kindInt, kindDecimal, kindMoney:
+		return handlerPublic.CSVNumber
+	}
+	return handlerPublic.CSVText
 }
 
 // flightDateRange: tanggal pertama & terakhir di psglst_psgsmr untuk filter

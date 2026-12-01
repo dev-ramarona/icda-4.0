@@ -39,6 +39,13 @@ export default async function Page(props: {
     PermitFlight.manifestDetail,
   );
 
+  // Download CSV per modul; detail dicek lagi per sub format (REVENUE/MANIFEST)
+  const can = (key: string) => LibHasPermit(verifyToken.permitkey, key);
+  const detailDownload = [
+    can(PermitFlight.revenueDetailDownload) ? "REVENUE" : "",
+    can(PermitFlight.manifestDetailDownload) ? "MANIFEST" : "",
+  ].filter(Boolean);
+
   return (
     <main className="min-h-fit">
       <AssetHeader
@@ -63,8 +70,16 @@ export default async function Page(props: {
           initialData={initialData}
         />
       )}
-      <FetchAgregate querys={querys} verifyPermit={noAgregate} />
-      <FetchDetail querys={querys} verifyPermit={noDetail} />
+      <FetchAgregate
+        querys={querys}
+        verifyPermit={noAgregate}
+        canDownload={can(PermitFlight.aggregatesDownload)}
+      />
+      <FetchDetail
+        querys={querys}
+        verifyPermit={noDetail}
+        downloadSubs={detailDownload}
+      />
       {/* Belum selesai, disembunyikan dari management sampai siap:
           <FetchInfo verifyPermit={noInsight} /> */}
     </main>

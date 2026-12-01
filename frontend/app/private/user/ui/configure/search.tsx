@@ -1,6 +1,7 @@
 "use client";
 
 import AssetButton from "@/assets/button";
+import { AssetDownload } from "@/assets/download";
 import { AssetInput } from "@/assets/input";
 import { Filter, FilterX, SearchCodeIcon, UserPlus2Icon } from "lucide-react";
 import { AssetLayoutScrolly } from "@/assets/layout";
@@ -22,6 +23,7 @@ export default function SearchConfigure({
   permitSet,
   searchVal,
   canCreate,
+  canDownload,
 }: {
   config: string;
   accountSet?: React.Dispatch<React.SetStateAction<accountsType | undefined>>;
@@ -30,6 +32,7 @@ export default function SearchConfigure({
   permitSet?: React.Dispatch<React.SetStateAction<permitsType | undefined>>;
   searchVal?: string;
   canCreate?: boolean;
+  canDownload?: boolean;
 }) {
   const action = () => {
     switch (config) {
@@ -163,6 +166,13 @@ export default function SearchConfigure({
               <UserPlus2Icon className="h-4 text-white" strokeWidth="3" />
               Create {config}
             </AssetButton>
+          )}
+          {canDownload && (
+            <AssetDownload
+              className={canCreate ? "h-8 w-24 shrink-0" : "h-8 w-full"}
+              target={`user-${config.replace(/s$/, "")}`}
+              params={{ search: searchVal }}
+            />
           )}
         </div>
       </div>

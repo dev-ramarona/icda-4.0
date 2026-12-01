@@ -15,6 +15,7 @@ import {
   SearchX,
 } from "lucide-react";
 import AssetButton from "@/assets/button";
+import { AssetDownload } from "@/assets/download";
 import { queryFlightType } from "../../models/model";
 import { FormEvent } from "react";
 
@@ -31,8 +32,10 @@ const searchFields = [
 
 export default function SearchAgregates({
   querys,
+  canDownload,
 }: {
   querys: queryFlightType;
+  canDownload?: boolean;
 }) {
   const [queryReplace, wait] = HandleQueryReplace();
 
@@ -138,6 +141,19 @@ export default function SearchAgregates({
           >
             <SearchX className="h-5 text-white" strokeWidth="2.5" />
           </AssetButton>
+          {canDownload && (
+            <AssetDownload
+              target="flight-agregates"
+              params={{
+                date_start: querys.dot_start_agregate,
+                date_end: querys.dot_end_agregate,
+                airline: querys.airline_agregate,
+                flight_number: querys.flight_number_agregate,
+                departure: querys.departure_agregate,
+                route: querys.route_agregate,
+              }}
+            />
+          )}
         </div>
       </form>
     </AssetLayoutScrolly>

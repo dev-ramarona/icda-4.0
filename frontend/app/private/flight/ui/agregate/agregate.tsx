@@ -10,14 +10,16 @@ export default function Agregate({
   querys,
   dataAgregates,
   totalAgregates,
+  canDownload,
 }: {
   querys: queryFlightType;
   dataAgregates: agregatesType[];
   totalAgregates: number;
+  canDownload?: boolean;
 }) {
   return (
     <AssetLayoutGrid label="Flight list">
-      <SearchAgregates querys={querys} />
+      <SearchAgregates querys={querys} canDownload={canDownload} />
       <TableAgregate arrayObj={dataAgregates} />
       <AssetPagination
         currentPage={Number(querys.page) || 1}

@@ -5,9 +5,11 @@ import Detail from "./detail";
 export default async function FetchDetail({
   querys,
   verifyPermit,
+  downloadSubs = [],
 }: {
   querys: queryFlightType;
   verifyPermit?: boolean;
+  downloadSubs?: string[]; // sub format (REVENUE/MANIFEST) yang boleh di-download
 }) {
   if (verifyPermit) return null;
   const options = await ListDetailFormats();
@@ -28,6 +30,7 @@ export default async function FetchDetail({
           : undefined
       }
       error={res.error}
+      canDownload={!!res.format.key && downloadSubs.includes(res.format.sub)}
     />
   );
 }

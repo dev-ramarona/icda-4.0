@@ -65,6 +65,8 @@ type TableMeta struct {
 	Table
 	CanCreate bool `json:"can_create"`
 	CanUpdate bool `json:"can_update"`
+	// Boleh download CSV (permit PMT_MASTER_GET_<SUB>_DATA_DOWNLOAD)
+	CanDownload bool `json:"can_download"`
 }
 
 // Body create/update dari frontend: nilai mentah berupa teks

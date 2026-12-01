@@ -14,6 +14,7 @@ export const PermitUser = {
   view: (sub: string) => `PMT_USER_GET_${sub}_DATA_VIEW`,
   create: (sub: string) => `PMT_USER_POST_${sub}_DATA_CREATE`,
   update: (sub: string) => `PMT_USER_PATCH_${sub}_DATA_UPDATE`,
+  download: (sub: string) => `PMT_USER_GET_${sub}_DATA_DOWNLOAD`,
 };
 
 // Permit flight revenue yang dipakai halaman flight
@@ -22,4 +23,7 @@ export const PermitFlight = {
   aggregates: "PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW",
   revenueDetail: "PMT_FLIGHT_GET_REVENUE_DETAIL_VIEW",
   manifestDetail: "PMT_FLIGHT_GET_MANIFEST_DETAIL_VIEW",
+  aggregatesDownload: "PMT_FLIGHT_GET_REVENUE_AGGREGATES_DOWNLOAD",
+  revenueDetailDownload: "PMT_FLIGHT_GET_REVENUE_DETAIL_DOWNLOAD",
+  manifestDetailDownload: "PMT_FLIGHT_GET_MANIFEST_DETAIL_DOWNLOAD",
 };

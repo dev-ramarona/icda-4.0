@@ -52,6 +52,7 @@ func main() {
 		user.GET("/menus", handlerPublic.RequireAnyPermit(pmtPermitView, pmtFormatView), handleUser.Menus)
 		user.POST("/create/:db", handlerPublic.RequirePermitParam("PMT_USER_POST_%s_DATA_CREATE", "db"), handleUser.Create)
 		user.PATCH("/update/:db", handlerPublic.RequirePermitParam("PMT_USER_PATCH_%s_DATA_UPDATE", "db"), handleUser.Update)
+		user.GET("/download/:db", handlerPublic.RequirePermitParam("PMT_USER_GET_%s_DATA_DOWNLOAD", "db"), handleUser.Download)
 	}
 
 	// User flight data (saat ini hanya sub REVENUE)
@@ -61,10 +62,13 @@ func main() {
 		flight.GET("/initials", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW", "PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Initials)
 		flight.GET("/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW"), handlerFlight.Insight)
 		flight.GET("/agregates", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Agregates)
+		flight.GET("/agregates/download", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_DOWNLOAD"), handlerFlight.AgregatesDownload)
 		// Detail penumpang: sub (REVENUE/MANIFEST) dicek lagi per format di handler
 		detailView := handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_DETAIL_VIEW", "PMT_FLIGHT_GET_MANIFEST_DETAIL_VIEW")
 		flight.GET("/detail-formats", detailView, handlerFlight.DetailFormats)
 		flight.GET("/details", detailView, handlerFlight.Details)
+		// Download: permit per sub format (REVENUE/MANIFEST) dicek lagi di handler
+		flight.GET("/details/download", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_DETAIL_DOWNLOAD", "PMT_FLIGHT_GET_MANIFEST_DETAIL_DOWNLOAD"), handlerFlight.DetailsDownload)
 	}
 
 	// Master data (collection apndix_* lama). Sub dicek dari URL,
@@ -76,6 +80,7 @@ func main() {
 		master.GET("/data/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_GET_%s_DATA_VIEW", "sub"), handlerMaster.Data)
 		master.POST("/create/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_POST_%s_DATA_CREATE", "sub"), handlerMaster.Create)
 		master.PATCH("/update/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_PATCH_%s_DATA_UPDATE", "sub"), handlerMaster.Update)
+		master.GET("/download/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_GET_%s_DATA_DOWNLOAD", "sub"), handlerMaster.Download)
 	}
 
 	// Run server

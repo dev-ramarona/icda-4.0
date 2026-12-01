@@ -16,6 +16,7 @@ import {
   SearchX,
 } from "lucide-react";
 import AssetButton from "@/assets/button";
+import { AssetDownload } from "@/assets/download";
 import { queryFlightType } from "../../models/model";
 import { FormEvent, useState } from "react";
 import { LibFormatNumberToDate } from "@/lib/format";
@@ -47,10 +48,12 @@ export default function SearchDetail({
   querys,
   date,
   rangeDate,
+  downloadFormat,
 }: {
   querys: queryFlightType;
   date: string; // tanggal default (data terakhir)
   rangeDate?: number[]; // [min, max] yymmdd, batas pilihan input tanggal
+  downloadFormat?: string; // key format yang tampil; kosong = tidak boleh download
 }) {
   const [queryReplace, wait] = HandleQueryReplace();
 
@@ -195,6 +198,21 @@ export default function SearchDetail({
           >
             <SearchX className="h-5 text-white" strokeWidth="2.5" />
           </AssetButton>
+          {downloadFormat && date && (
+            <AssetDownload
+              target="flight-details"
+              params={{
+                format: downloadFormat,
+                date_start: date,
+                date_end: querys.dot_end_detail || date,
+                airline: querys.airline_detail,
+                flight_number: querys.flight_number_detail,
+                departure: querys.departure_detail,
+                route: querys.route_detail,
+                search: querys.search_detail,
+              }}
+            />
+          )}
         </div>
       </form>
     </AssetLayoutScrolly>

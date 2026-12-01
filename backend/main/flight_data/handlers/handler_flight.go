@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -308,24 +309,16 @@ func Insight(c *gin.Context) {
 		"time_bucket":  tbucketInsight})
 }
 
-// Get Agregates view
-func Agregates(c *gin.Context) {
+// agregateFind: filter role + filter user untuk tabel aggregates dan download.
+// Return false kalau response error sudah ditulis.
+func agregateFind(c *gin.Context) (bson.M, bool) {
 
 	// Filter berdasarkan role (sebelumnya endpoint ini tidak memfilter role,
 	// sehingga user bisa melihat data di luar hak aksesnya)
 	findRole, ok := roleFilter(c)
 	if !ok {
-		return
+		return nil, false
 	}
-	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
-	if err != nil || page < 1 {
-		page = 1
-	}
-	limit, err := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	if err != nil || limit < 1 {
-		limit = 10
-	}
-	limit = min(limit, 100)
 
 	// Filter dari user, digabung dengan $and supaya tidak menimpa filter role
 	conds := bson.A{}
@@ -334,7 +327,7 @@ func Agregates(c *gin.Context) {
 		d, _, err := parseDateOperating(v)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "format date_start harus YYYY-MM-DD"})
-			return
+			return nil, false
 		}
 		dateRange["$gte"] = d
 	}
@@ -342,7 +335,7 @@ func Agregates(c *gin.Context) {
 		d, _, err := parseDateOperating(v)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "format date_end harus YYYY-MM-DD"})
-			return
+			return nil, false
 		}
 		dateRange["$lte"] = d
 	}
@@ -369,13 +362,97 @@ func Agregates(c *gin.Context) {
 	if len(conds) > 0 {
 		findBsonm["$and"] = conds
 	}
+	return findBsonm, true
+}
 
-	slcAgregates, err := GetAgregates(findBsonm, bson.D{
-		{Key: "date_operating", Value: -1},
-		{Key: "primary_key", Value: -1}}, page, limit)
+// Urutan baris aggregates (tabel & download sama)
+var agregateSort = bson.D{
+	{Key: "date_operating", Value: -1},
+	{Key: "primary_key", Value: -1}}
+
+// Get Agregates view
+func Agregates(c *gin.Context) {
+	findBsonm, ok := agregateFind(c)
+	if !ok {
+		return
+	}
+	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if err != nil || page < 1 {
+		page = 1
+	}
+	limit, err := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	if err != nil || limit < 1 {
+		limit = 10
+	}
+	limit = min(limit, 100)
+
+	slcAgregates, err := GetAgregates(findBsonm, agregateSort, page, limit)
 	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "agregates not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"agregates": slcAgregates})
+}
+
+// Kolom file download aggregates (label sama dengan tabel di frontend)
+var agregateCSV = []handlerPublic.CSVColumn{
+	{Key: "date_operating", Label: "Date", Kind: handlerPublic.CSVDate},
+	{Key: "day_operating", Label: "Day", Kind: handlerPublic.CSVText},
+	{Key: "month_operating", Label: "Month", Kind: handlerPublic.CSVMonth},
+	{Key: "time_operating", Label: "Time", Kind: handlerPublic.CSVDateTime},
+	{Key: "time_bucket_operating", Label: "Time slot", Kind: handlerPublic.CSVText},
+	{Key: "airline_operating", Label: "Airline", Kind: handlerPublic.CSVText},
+	{Key: "flight_number_operating", Label: "Flight no.", Kind: handlerPublic.CSVText},
+	{Key: "flight_number_marketing", Label: "Flight no. (mkt)", Kind: handlerPublic.CSVText},
+	{Key: "flight_number_join", Label: "Flight no. (join)", Kind: handlerPublic.CSVText},
+	{Key: "flight_status", Label: "Flight status", Kind: handlerPublic.CSVText},
+	{Key: "region", Label: "Region", Kind: handlerPublic.CSVText},
+	{Key: "departure", Label: "Departure", Kind: handlerPublic.CSVText},
+	{Key: "route_operating", Label: "Route", Kind: handlerPublic.CSVText},
+	{Key: "aircraft_type", Label: "Aircraft", Kind: handlerPublic.CSVText},
+	{Key: "seat_configuration", Label: "Seat config", Kind: handlerPublic.CSVText},
+	{Key: "total_seat_configuration", Label: "Seats", Kind: handlerPublic.CSVNumber},
+	{Key: "total_passenger", Label: "Passengers", Kind: handlerPublic.CSVNumber},
+	{Key: "load_factor", Label: "Load factor (%)", Kind: handlerPublic.CSVRatio},
+	{Key: "flight_hour", Label: "Flight hours", Kind: handlerPublic.CSVMoney},
+	{Key: "total_fare_nta", Label: "Fare NTA", Kind: handlerPublic.CSVMoney},
+	{Key: "total_taxes_yq", Label: "Tax YQ", Kind: handlerPublic.CSVMoney},
+	{Key: "total_taxes_yr", Label: "Tax YR", Kind: handlerPublic.CSVMoney},
+	{Key: "total_fare_q", Label: "Fare Q", Kind: handlerPublic.CSVMoney},
+	{Key: "total_fare_ancillary", Label: "Ancillary", Kind: handlerPublic.CSVMoney},
+	{Key: "total_revenue", Label: "Total revenue", Kind: handlerPublic.CSVMoney},
+	{Key: "total_cost", Label: "Total cost", Kind: handlerPublic.CSVMoney},
+	{Key: "revenue_perhour", Label: "Revenue / hr", Kind: handlerPublic.CSVMoney},
+	{Key: "cost_perhour", Label: "Cost / hr", Kind: handlerPublic.CSVMoney},
+	{Key: "primary_key", Label: "ID", Kind: handlerPublic.CSVText},
+}
+
+// GET /flight/agregates/download: semua baris aggregates (filter sama) sebagai CSV
+func AgregatesDownload(c *gin.Context) {
+	findBsonm, ok := agregateFind(c)
+	if !ok {
+		return
+	}
+	base, shape, _ := flightStages(findBsonm, agregateSort)
+	cols := append(slices.Clone(agregateCSV), handlerPublic.CSVColumn{Key: "result", Label: "Result"})
+	name := "aggregates"
+	if start, end := c.Query("date_start"), c.Query("date_end"); start != "" || end != "" {
+		name += "-" + start + "-" + end
+	}
+	handlerPublic.StreamCSV(c, name, cols, flightCollection, append(base, shape...),
+		func(doc bson.M) []string {
+			row := handlerPublic.CSVRow(doc, cols)
+			// Profit / Loss sama dengan badge di tabel (revenue/hr vs cost/hr)
+			rph, _ := doc["revenue_perhour"].(float64)
+			cph, _ := doc["cost_perhour"].(float64)
+			switch {
+			case cph <= 0:
+				row[len(row)-1] = ""
+			case rph >= cph:
+				row[len(row)-1] = "Profit"
+			default:
+				row[len(row)-1] = "Loss"
+			}
+			return row
+		})
 }

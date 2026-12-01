@@ -21,6 +21,7 @@ export default function Detail({
   date,
   rangeDate,
   error,
+  canDownload,
 }: {
   querys: queryFlightType;
   formats: detailFormatType[];
@@ -31,6 +32,7 @@ export default function Detail({
   date: string;
   rangeDate?: number[]; // [min, max] yymmdd untuk input tanggal
   error?: string;
+  canDownload?: boolean;
 }) {
   // Format dikelompokkan per sub (Revenue / Manifest)
   const subs = [...new Set(formats.map((f) => f.sub))];
@@ -60,6 +62,7 @@ export default function Detail({
         querys={querys}
         date={date}
         rangeDate={rangeDate}
+        downloadFormat={canDownload ? format.key : undefined}
       />
       <TableDetail
         columns={columns}

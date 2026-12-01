@@ -35,6 +35,9 @@ const maxLimit = 100
 func permitView(sub string) string   { return "PMT_MASTER_GET_" + sub + "_DATA_VIEW" }
 func permitCreate(sub string) string { return "PMT_MASTER_POST_" + sub + "_DATA_CREATE" }
 func permitUpdate(sub string) string { return "PMT_MASTER_PATCH_" + sub + "_DATA_UPDATE" }
+func permitDownload(sub string) string {
+	return "PMT_MASTER_GET_" + sub + "_DATA_DOWNLOAD"
+}
 
 func hasPermit(keys []string, key string) bool {
 	return slices.Contains(keys, "SUPER") || slices.Contains(keys, key)
@@ -68,6 +71,8 @@ func Tables(c *gin.Context) {
 			Table:     t,
 			CanCreate: !t.ReadOnly && hasPermit(claims.PermitKey, permitCreate(t.Sub)),
 			CanUpdate: !t.ReadOnly && hasPermit(claims.PermitKey, permitUpdate(t.Sub)),
+
+			CanDownload: hasPermit(claims.PermitKey, permitDownload(t.Sub)),
 		}
 		// Salin fields supaya isi Options tidak mengubah definisi global
 		meta.Fields = slices.Clone(t.Fields)
@@ -102,15 +107,89 @@ func distinctOf(t modelMaster.Table, field string) []string {
 // GET /master/data/:sub?search=&date_start=&date_end=&page=&limit=
 // ---------------------------------------------------------------
 func Data(c *gin.Context) {
-	t, ok := tableOf(c.Param("sub"))
+	t, find, ok := dataQuery(c)
 	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "tabel master tidak ditemukan"})
 		return
 	}
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	limit = min(max(limit, 1), maxLimit)
 
+	project := bson.D{{Key: "_id", Value: 0}, {Key: "id", Value: bson.M{"$toString": "$_id"}}}
+	for _, f := range t.Fields {
+		if !f.Virtual {
+			project = append(project, bson.E{Key: f.Key, Value: 1})
+		}
+	}
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: find}},
+		{{Key: "$sort", Value: dataSort(t)}},
+	}
+	after := mongo.Pipeline{{{Key: "$project", Value: project}}}
+	res, err := handlerPublic.GetPagedataThen[bson.M](t.Collection, pipeline, after, page, limit)
+	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
+		log.Printf("master %s gagal: %v", t.Sub, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mengambil data"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"sub": t.Sub, "data": res.Data, "total": res.Total})
+}
+
+func dataSort(t modelMaster.Table) bson.D {
+	return append(slices.Clone(t.Sort), bson.E{Key: "_id", Value: 1})
+}
+
+// ---------------------------------------------------------------
+// GET /master/download/:sub?search=&date_start=&date_end=
+// Semua baris (filter sama dengan tabel) sebagai CSV, termasuk riwayat.
+// ---------------------------------------------------------------
+func Download(c *gin.Context) {
+	t, find, ok := dataQuery(c)
+	if !ok {
+		return
+	}
+	cols := []handlerPublic.CSVColumn{}
+	project := bson.M{"_id": 0}
+	for _, f := range t.Fields {
+		if f.Virtual {
+			continue
+		}
+		cols = append(cols, handlerPublic.CSVColumn{Key: f.Key, Label: f.Label, Kind: masterCSVKind(f)})
+		project[f.Key] = 1
+	}
+	if _, shown := project["hstory"]; t.History != nil && !shown {
+		cols = append(cols, handlerPublic.CSVColumn{Key: "hstory", Label: "History", Kind: handlerPublic.CSVText})
+		project["hstory"] = 1
+	}
+	handlerPublic.StreamCSV(c, "master-"+t.Sub, cols, t.Collection, mongo.Pipeline{
+		{{Key: "$match", Value: find}},
+		{{Key: "$sort", Value: dataSort(t)}},
+		{{Key: "$project", Value: project}},
+	}, nil)
+}
+
+func masterCSVKind(f modelMaster.Field) string {
+	switch {
+	case f.Kind == "yymmdd" || f.Type == modelMaster.TypeDate:
+		return handlerPublic.CSVDate
+	case f.Kind == "yymmddhhmm":
+		return handlerPublic.CSVDateTime
+	case f.Kind == "money":
+		return handlerPublic.CSVMoney
+	case f.Type == modelMaster.TypeString:
+		return handlerPublic.CSVText
+	}
+	return handlerPublic.CSVNumber
+}
+
+// dataQuery: tabel + filter (search & rentang tanggal) untuk tabel dan download.
+// Return false kalau response error sudah ditulis.
+func dataQuery(c *gin.Context) (modelMaster.Table, bson.M, bool) {
+	t, ok := tableOf(c.Param("sub"))
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "tabel master tidak ditemukan"})
+		return t, nil, false
+	}
 	find := bson.M{}
 	if search := strings.TrimSpace(c.Query("search")); search != "" && len(t.Search) > 0 {
 		re := handlerPublic.SearchRegex(search)
@@ -126,7 +205,7 @@ func Data(c *gin.Context) {
 			d, err := parseDate(v)
 			if err != nil {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "date_start tidak valid"})
-				return
+				return t, nil, false
 			}
 			rng["$gte"] = d
 		}
@@ -134,7 +213,7 @@ func Data(c *gin.Context) {
 			d, err := parseDate(v)
 			if err != nil {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "date_end tidak valid"})
-				return
+				return t, nil, false
 			}
 			rng["$lte"] = d
 		}
@@ -142,25 +221,7 @@ func Data(c *gin.Context) {
 			find[t.DateField] = rng
 		}
 	}
-
-	project := bson.D{{Key: "_id", Value: 0}, {Key: "id", Value: bson.M{"$toString": "$_id"}}}
-	for _, f := range t.Fields {
-		if !f.Virtual {
-			project = append(project, bson.E{Key: f.Key, Value: 1})
-		}
-	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: find}},
-		{{Key: "$sort", Value: append(slices.Clone(t.Sort), bson.E{Key: "_id", Value: 1})}},
-	}
-	after := mongo.Pipeline{{{Key: "$project", Value: project}}}
-	res, err := handlerPublic.GetPagedataThen[bson.M](t.Collection, pipeline, after, page, limit)
-	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
-		log.Printf("master %s gagal: %v", t.Sub, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mengambil data"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"sub": t.Sub, "data": res.Data, "total": res.Total})
+	return t, find, true
 }
 
 // ---------------------------------------------------------------

@@ -1,6 +1,7 @@
 "use client";
 
 import AssetButton from "@/assets/button";
+import { AssetDownload } from "@/assets/download";
 import { AssetInput } from "@/assets/input";
 import { AssetLayoutScrolly } from "@/assets/layout";
 import { AssetLoading } from "@/assets/loading";
@@ -105,7 +106,7 @@ export default function SearchMaster({
           </AssetButton>
           {onCreate && (
             <AssetButton
-              className="h-8 px-3"
+              className="h-8 w-24"
               color="dark"
               active="pasive"
               type="button"
@@ -116,6 +117,16 @@ export default function SearchMaster({
                 Create
               </div>
             </AssetButton>
+          )}
+          {table.can_download && (
+            <AssetDownload
+              target={`master-${table.sub}`}
+              params={{
+                search: querys.search,
+                date_start: table.date_field ? querys.date_start : null,
+                date_end: table.date_field ? querys.date_end : null,
+              }}
+            />
           )}
         </div>
       </form>

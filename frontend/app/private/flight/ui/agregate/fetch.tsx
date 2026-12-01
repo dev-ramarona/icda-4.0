@@ -5,9 +5,11 @@ import Agregate from "./agregate";
 export default async function FetchAgregate({
   querys,
   verifyPermit,
+  canDownload,
 }: {
   querys: queryFlightType;
   verifyPermit?: boolean;
+  canDownload?: boolean;
 }) {
   if (verifyPermit) return null;
   const resAgregates = await ListAgregates(querys);
@@ -16,6 +18,7 @@ export default async function FetchAgregate({
       querys={querys}
       dataAgregates={resAgregates.data}
       totalAgregates={resAgregates.total}
+      canDownload={canDownload}
     />
   );
 }
