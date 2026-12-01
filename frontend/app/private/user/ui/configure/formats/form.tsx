@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { formatsType } from "../../../models/model";
+import { formatsType, menusType } from "../../../models/model";
 import { ActionFormat, actionState } from "../../../handlers/action";
 import AssetForm from "@/assets/form";
 import {
@@ -18,18 +18,23 @@ import {
   Columns3,
   FileKey,
   Heading,
+  Boxes,
+  ListTree,
   PlusCircleIcon,
   XCircleIcon,
 } from "lucide-react";
 import AssetCard from "@/assets/card";
 import { Reorder } from "motion/react";
+import { menuSubOptions } from "../../../utils/search";
 
 export default function FormFormats({
   actionSet,
   actionData,
+  menus,
 }: {
   actionSet: React.Dispatch<React.SetStateAction<formatsType | undefined>>;
   actionData?: formatsType;
+  menus: menusType[];
 }) {
   // Action
   const ActionInit: actionState = {};
@@ -64,20 +69,20 @@ export default function FormFormats({
     if (actionData?.createn) {
       labelSet("Create Format");
     } else labelSet("Update Format");
-    if (actionData?.status) statusSet(actionData.status);
-  });
+    statusSet(actionData?.status || "active");
+  }, [actionData]);
 
   // Monitor action edit
   const [field, fieldSet] = useState("");
-  const [fields, fieldsSet] = useState([""]);
+  const [fields, fieldsSet] = useState<string[]>([]);
   useEffect(() => {
-    if (actionData) {
-      fieldsSet(actionData.fields);
-    }
+    fieldsSet(actionData?.fields ?? []);
+    fieldSet("");
   }, [actionData]);
+
+  // Sebelumnya karakter terakhir tidak bisa dihapus karena nilai kosong diabaikan
   const addField = (e: ChangeEvent<HTMLInputElement, Element>) => {
-    const val = e.currentTarget.value;
-    if (val != "") fieldSet(val.replaceAll(" ", "_"));
+    fieldSet(e.currentTarget.value.replaceAll(" ", "_"));
   };
   const addFields = () => {
     fieldsSet((prev) => {
@@ -109,10 +114,10 @@ export default function FormFormats({
         <AssetInput
           className="h-7 w-full"
           titleHide={true}
-          queryKey="formatkey"
-          titleInput="FMT_(SEGMENT)_(KEY)"
+          queryKey="key"
+          titleInput="FMT:(SUB):(NAME) e.g FMT:REVENUE:DETAIL"
           typeData="text"
-          queryVal={actionData?.formatkey}
+          queryVal={actionData?.key}
           readOnly={!actionData?.createn}
         >
           <FileKey className="w-4 text-slate-400" />
@@ -123,13 +128,43 @@ export default function FormFormats({
         <AssetInput
           className="h-7 w-full"
           titleHide={true}
-          queryKey="formatttl"
-          titleInput="e.g Praboro Subianto"
+          queryKey="title"
+          titleInput="e.g Revenue report"
           typeData="text"
-          queryVal={actionData?.formatttl}
+          queryVal={actionData?.title}
         >
           <Heading className="w-4 text-slate-400" />
         </AssetInput>
+      </div>
+      <div className="flex gap-3">
+        <div className="w-full">
+          <div className="p-1 text-sm font-medium">Menu / Sub</div>
+          <AssetSelect
+            className="h-7 w-full"
+            titleHide={true}
+            queryKey="menusub"
+            titleInput="Select menu / sub"
+            selectVal={menuSubOptions(menus)}
+            queryVal={
+              actionData?.menu ? `${actionData.menu}/${actionData.sub}` : ""
+            }
+          >
+            <ListTree className="w-4 text-slate-400" />
+          </AssetSelect>
+        </div>
+        <div className="w-full">
+          <div className="p-1 text-sm font-medium">Module</div>
+          <AssetInput
+            className="h-7 w-full"
+            titleHide={true}
+            queryKey="module"
+            titleInput="e.g DETAIL / AGGREGATES"
+            typeData="text"
+            queryVal={actionData?.module}
+          >
+            <Boxes className="w-4 text-slate-400" />
+          </AssetInput>
+        </div>
       </div>
       <div>
         <div className="flex gap-3">
@@ -139,7 +174,7 @@ export default function FormFormats({
               className="h-7 w-full"
               titleHide={true}
               queryKey="field"
-              titleInput="e.g Praboro Subianto"
+              titleInput="Field name, press Enter to add"
               typeData="text"
               queryVal={field}
               action={addField}
@@ -197,7 +232,7 @@ export default function FormFormats({
           className="h-7 w-full"
           titleHide={true}
           queryKey="status"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}
           queryVal={status}
         >
@@ -291,7 +326,7 @@ export default function FormFormats({
 //               queryKey="user_search"
 //               titleInput="e.g Praboro Subianto"
 //               typeData="text"
-//               queryVal={actionData?.formatkey}
+//               queryVal={actionData?.key}
 //               readOnly={!actionData?.createn}
 //             >
 //               <KeyRoundIcon className="w-4 text-slate-400" />
@@ -305,7 +340,7 @@ export default function FormFormats({
 //               queryKey="user_search"
 //               titleInput="e.g Praboro Subianto"
 //               typeData="text"
-//               queryVal={actionData?.formatttl}
+//               queryVal={actionData?.title}
 //             >
 //               <LetterText className="w-4 text-slate-400" />
 //             </AssetInput>

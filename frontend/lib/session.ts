@@ -1,5 +1,9 @@
-"use server";
-import { screensType } from "@/app/private/user/models/model";
+// Modul ini HANYA untuk server. Jangan pakai "use server" di sini: dengan
+// "use server" semua fungsi (termasuk getAccessToken) menjadi server action
+// yang bisa dipanggil dari browser, sehingga cookie httpOnly bisa dibaca JS.
+// Aksi logout untuk client ada di lib/logout.ts.
+import "server-only";
+import { menuClaimType } from "@/app/private/user/models/model";
 import { jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -36,7 +40,7 @@ export type payloadJWT = {
   namefull: string;
   formatkey: string[];
   permitkey: string[];
-  screens: screensType[];
+  menus: menuClaimType[];
   role: string;
   exp: number;
 };
@@ -46,7 +50,7 @@ export async function clearAllToken() {
   const store = await cookies();
   store.delete("access_token");
   store.delete("refresh_token");
-  redirect("/global");
+  redirect("/global/login");
 }
 
 // Get cookies
@@ -68,14 +72,20 @@ export async function verifyAccessToken(token: string) {
   );
   try {
     const { payload } = await jwtVerify(token, accessSecretKey);
-    return payload as payloadJWT;
+    // Token lama (sebelum format icda_7) belum punya menus
+    const data = payload as payloadJWT;
+    return {
+      ...data,
+      menus: data.menus ?? [],
+      permitkey: data.permitkey ?? [],
+    };
   } catch {
     const payload: payloadJWT = {
       username: "",
       namefull: "",
       formatkey: [""],
       permitkey: [""],
-      screens: [],
+      menus: [],
       role: "",
       exp: 0,
     };

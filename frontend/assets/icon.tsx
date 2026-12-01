@@ -62,4 +62,8 @@ export const AssetIconMenu: Record<string, LucideIcon> = {
   master: Database,
   flight: Plane,
   user: UserCog2Icon,
+  // Nama icon dari user_menu.icon (format icda_7)
+  database: Database,
+  plane: Plane,
+  users: UserCog2Icon,
 };

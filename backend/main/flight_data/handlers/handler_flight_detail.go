@@ -1,0 +1,603 @@
+package handlerFlight
+
+// ============================================================
+// Detail penumpang: collection lama `psglst_psgdtl` (DB icda).
+// Kolom yang tampil ditentukan oleh user_format (menu FLIGHT,
+// module DETAIL). Field format = nama field lama (mis. "tktnvc")
+// atau field turunan di bawah (mis. "status_sa"). Format juga boleh
+// punya `filters` untuk membatasi baris (mis. hanya infant).
+// DB lama TIDAK pernah ditulis dari sini.
+// ============================================================
+
+import (
+	modelUser "backend/main/user/models"
+	handlerPublic "backend/public/handlers"
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+)
+
+const detailCollection = "psglst_psgdtl"
+
+// Rentang tanggal maksimal satu query detail (collection besar)
+const detailMaxDays = 31
+
+// Cara frontend menampilkan nilai
+const (
+	kindText     = "text"
+	kindInt      = "int"
+	kindDecimal  = "decimal"
+	kindMoney    = "money"
+	kindDate     = "yymmdd"     // 260917
+	kindMonth    = "yymm"       // 2609
+	kindDateTime = "yymmddhhmm" // 2609172130
+)
+
+type detailColumn struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+}
+
+// Label & jenis setiap field lama (label dari header CSV ICDA lama)
+var detailField = map[string]detailColumn{}
+
+func col(key, label, kind string) {
+	detailField[key] = detailColumn{Key: key, Label: label, Kind: kind}
+}
+
+func init() {
+	t, i, d, m := kindText, kindInt, kindDecimal, kindMoney
+	// Kunci & status
+	col("prmkey", "Primary key", t)
+	col("mnfest", "Manifest error indicator", t)
+	col("slsrpt", "Sales error indicator", t)
+	col("noterr", "Note error", t)
+	col("source", "Source data passenger", t)
+	col("noteup", "Note update", t)
+	col("updtby", "Updated by", t)
+	col("rmkusr", "Remark user", t)
+	col("Rmkvcr", "Remark VCR", t)
+	col("Rmkend", "Remark endorse", t)
+	// Tiket & PNR
+	col("tktnfl", "Ticket number flown", t)
+	col("tktnvc", "Ticket number VCR", t)
+	col("tktnxc", "Ticket number exchange", t)
+	col("pnrcde", "PNR code", t)
+	col("pnritl", "PNR interline", t)
+	col("segpnr", "Segment PNR", t)
+	col("segtkt", "Segment ticket VCR", t)
+	col("psgrid", "Passenger ID", t)
+	col("tourcd", "Tour code", t)
+	col("groupc", "Group code", t)
+	col("totpax", "Total pax", i)
+	// Tarif & pajak
+	col("ntacrr", "NTA currency", t)
+	col("ntacrt", "NTA currency rate", d)
+	col("ntaffl", "NTA flown", m)
+	col("ntafvc", "NTA VCR", m)
+	col("taxcrr", "Tax currency", t)
+	col("taxcrt", "Tax currency rate", d)
+	col("yqtxfl", "YQ flown", m)
+	col("yqtxvc", "YQ VCR", m)
+	col("Old_yqtxvc", "Old YQ VCR", m)
+	col("yrtxfl", "YR flown", m)
+	col("yrtxvc", "YR VCR", m)
+	col("Old_yrtxvc", "Old YR VCR", m)
+	col("aptxvc", "Airport tax VCR", m)
+	col("rwtxvc", "Raw all tax VCR", t)
+	col("frrate", "Fare rate proration", d)
+	col("frbcde", "Fare base code", t)
+	col("qsrcrw", "Q fare raw text", t)
+	col("qsrcvc", "Q fare", m)
+	col("frcalc", "Fare calculation", t)
+	col("srcfrb", "Source fare", t)
+	col("srcyqf", "Source YQ tax", t)
+	// Waktu
+	col("ndayfl", "Day", t)
+	col("datefl", "Date flown", kindDate)
+	col("datevc", "Date VCR", kindDate)
+	col("daterv", "Date arrival", kindDate)
+	col("mnthfl", "Month flown", kindMonth)
+	col("timefl", "Time flown", kindDateTime)
+	col("timerv", "Time arrival", kindDateTime)
+	col("timeis", "Time issued", kindDateTime)
+	col("timecr", "Time PNR create", kindDateTime)
+	// Flight
+	col("airlfl", "Airline flown", t)
+	col("airlvc", "Airline VCR", t)
+	col("airlfr", "Airline fare calculation", t)
+	col("airtyp", "Aircraft type", t)
+	col("seatcn", "Seat config", t)
+	col("flhour", "Flight hour", d)
+	col("flnbfl", "Flight number flown", t)
+	col("flnbjn", "Flight number join", t)
+	col("flnbvc", "Flight number VCR", t)
+	col("flgate", "Flight gate", t)
+	col("bookdc", "Booked business", i)
+	col("bookdy", "Booked economy", i)
+	col("depart", "Departure", t)
+	col("arrivl", "Arrival", t)
+	col("provnc", "Region", t)
+	col("routfl", "Route flown", t)
+	col("routvc", "Route VCR", t)
+	col("routvf", "Route VCR all coupon", t)
+	col("routac", "Route actual full", t)
+	col("routmx", "Route maximal", t)
+	col("routfr", "Route fare calculation", t)
+	col("routfx", "Route fare calc not in coupon", t)
+	col("routsg", "Route segment PNR", t)
+	// Penumpang
+	col("linenb", "Line number passenger list", i)
+	col("ckinnb", "Check-in sequence", i)
+	col("gender", "Gender", t)
+	col("typepx", "Passenger type", t)
+	col("seatpx", "Seat number", t)
+	col("nmefst", "First name", t)
+	col("nmelst", "Last name", t)
+	col("nmemax", "Full name", t)
+	col("cpnbfl", "Coupon number flown", i)
+	col("cpnbvc", "Coupon number VCR", i)
+	col("clssfl", "Class RBD flown", t)
+	col("clssvc", "Class RBD VCR", t)
+	col("statvc", "Status VCR", t)
+	col("cbinfl", "Cabin flown", t)
+	col("cbinvc", "Cabin VCR", t)
+	// Agen / issuing
+	col("agtdie", "Agent ticket VCR", t)
+	col("agtdcr", "Agent create PNR", t)
+	col("codels", "Code list passenger list", t)
+	col("exctgr", "Exchange category", t)
+	col("frccmi", "Fare calculation mode", t)
+	col("tktmod", "Ticketing mode", t)
+	col("prcdgt", "Price check digit", t)
+	col("cpntxt", "Coupon text", t)
+	col("exctyp", "Exception type", t)
+	col("frccpi", "Fare calculation pricing", t)
+	col("staloc", "Station location", t)
+	col("stanbr", "Station number", t)
+	col("wrkloc", "Work location", t)
+	col("hmeloc", "Home location", t)
+	col("lniata", "LNIATA", t)
+	col("emplid", "Employee ID", t)
+	// Flag
+	col("isitfl", "Flown?", t)
+	col("isittx", "Transit?", t)
+	col("isitif", "Infant?", t)
+	col("isitwc", "WCHR?", t)
+	col("isitir", "Irregularity?", t)
+	col("isitct", "Charter?", t)
+	col("isitnr", "Non revenue?", t)
+	col("isitiv", "Invol?", t)
+	col("isitof", "Offload?", t)
+	// Ancillary
+	col("gpcdae", "Group code ancillary", t)
+	col("sbcdae", "Sub code ancillary", t)
+	col("descae", "Description ancillary", t)
+	col("wgbgae", "Weight baggage ancillary", i)
+	col("qtbgae", "Quantity baggage ancillary", i)
+	col("routae", "Route ancillary", t)
+	col("fareae", "Fare ancillary", m)
+	col("currae", "Currency ancillary", t)
+	col("emdnae", "EMD number ancillary", t)
+	// Bagasi
+	col("nmbrbt", "Bagtag number", t)
+	col("qntybt", "Quantity baggage", i)
+	col("wghtbt", "Weight baggage", i)
+	col("paidbt", "Paid baggage", i)
+	col("fbavbt", "FBA VCR baggage", i)
+	col("hfbabt", "Highest FBA from rule", i)
+	col("qtotbt", "Quantity total baggage", i)
+	col("wtotbt", "Weight total baggage", i)
+	col("ptotbt", "Paid total baggage", i)
+	col("ftotbt", "Highest FBA total baggage", i)
+	col("typebt", "Type weight baggage", t)
+	col("coment", "Comment", t)
+	// Outbound / inbound
+	col("airlob", "Airline outbound", t)
+	col("flnbob", "Flight number outbound", t)
+	col("clssob", "Class outbound", t)
+	col("routob", "Route outbound", t)
+	col("dateob", "Date outbound", kindDate)
+	col("timeob", "Time outbound", kindDateTime)
+	col("airlib", "Airline inbound", t)
+	col("flnbib", "Flight number inbound", t)
+	col("clssib", "Class inbound", t)
+	col("dstrib", "District inbound", t)
+	col("dateib", "Date inbound", kindDate)
+	col("timeib", "Time inbound", kindDateTime)
+	// Irregularity
+	col("codeir", "Code irregularity", t)
+	col("airlir", "Airline irregularity", t)
+	col("flnbir", "Flight number irregularity", t)
+	col("dateir", "Date irregularity", kindDate)
+	// Infant
+	col("tktnif", "Ticket infant", t)
+	col("cpnbif", "Coupon infant", i)
+	col("dateif", "Date infant", kindDate)
+	col("clssif", "Class infant", t)
+	col("routif", "Route infant", t)
+	col("statif", "Status infant", t)
+	col("paxsif", "Passenger infant", t)
+	// Cancel bagtag
+	col("airlxt", "Airline cancel bagtag", t)
+	col("dstrxt", "District cancel bagtag", t)
+	col("nmbrxt", "Number cancel bagtag", t)
+
+	// Field turunan (dihitung per baris, lihat derive)
+	col("status_sa", "Status SA", t)
+	col("note_sa", "Note SA", t)
+	col("excess_baggage", "Excess baggage (FBA - weight)", i)
+	col("should_pay", "Should pay", i)
+	col("irregularity", "Irregularity", t)
+	col("issued_by", "Issued by", t)
+	col("paper_ticket", "Paper ticket?", t)
+}
+
+// Field lama yang dibutuhkan setiap field turunan
+var derivedNeeds = map[string][]string{
+	"status_sa":      {"isitct", "airlfl", "seatcn", "seatpx", "nmefst", "nmelst", "gpcdae", "agtdcr"},
+	"note_sa":        {"isitct", "airlfl", "seatcn", "seatpx", "nmefst", "nmelst", "gpcdae", "agtdcr"},
+	"excess_baggage": {"ftotbt", "wtotbt"},
+	"should_pay":     {"ftotbt", "wtotbt", "ptotbt"},
+	"irregularity":   {"codeir", "airlir", "flnbir", "dateir"},
+	"issued_by":      {"hmeloc", "agtdie"},
+	"paper_ticket":   {"codels"},
+}
+
+// Kolom untuk sebuah format; field tak dikenal tetap tampil sebagai teks
+func detailColumns(fields []string) []detailColumn {
+	cols := make([]detailColumn, 0, len(fields))
+	for _, f := range fields {
+		if c, ok := detailField[f]; ok {
+			cols = append(cols, c)
+		} else {
+			cols = append(cols, detailColumn{Key: f, Label: f, Kind: kindText})
+		}
+	}
+	return cols
+}
+
+// Kursi gratis per airline+konfigurasi (apndix_seatsa), cache 10 menit
+var seatFree struct {
+	sync.Mutex
+	set     map[string]bool
+	expires time.Time
+}
+
+func seatFreeSet() map[string]bool {
+	seatFree.Lock()
+	defer seatFree.Unlock()
+	if seatFree.set != nil && time.Now().Before(seatFree.expires) {
+		return seatFree.set
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	set := map[string]bool{}
+	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection("apndix_seatsa")
+	cursor, err := table.Find(ctx, bson.M{})
+	if err == nil {
+		var rows []struct {
+			Airline string `bson:"airlfl"`
+			Config  string `bson:"seatcn"`
+			Seat    string `bson:"seatpx"`
+		}
+		if err = cursor.All(ctx, &rows); err == nil {
+			for _, r := range rows {
+				set[r.Airline+r.Config+r.Seat] = true
+			}
+		}
+	}
+	if err != nil {
+		log.Printf("apndix_seatsa gagal dibaca: %v", err)
+	}
+	seatFree.set = set
+	seatFree.expires = time.Now().Add(10 * time.Minute)
+	return set
+}
+
+func str(row bson.M, key string) string {
+	if v, ok := row[key]; ok && v != nil {
+		return fmt.Sprint(v)
+	}
+	return ""
+}
+
+func number(row bson.M, key string) float64 {
+	switch v := row[key].(type) {
+	case int32:
+		return float64(v)
+	case int64:
+		return float64(v)
+	case float64:
+		return v
+	}
+	return 0
+}
+
+// Status seat assignment, sama dengan aturan format SABDA ICDA lama
+func seatAssign(row bson.M, free map[string]bool) (status, note string) {
+	first, last := str(row, "nmefst"), str(row, "nmelst")
+	switch {
+	case str(row, "isitct") == "CT":
+		return "CLEAR", "CHARTER FLIGHT"
+	case free[str(row, "airlfl")+str(row, "seatcn")+str(row, "seatpx")]:
+		return "CLEAR", "SEAT FREE"
+	case str(row, "seatcn") == "436" || str(row, "seatcn") == "440":
+		return "CLEAR", "WIDE BODY"
+	case strings.Contains(first, "STCR") || strings.Contains(last, "STCR"):
+		return "CLEAR", "STCR"
+	case strings.Contains(str(row, "gpcdae"), "SA"):
+		return "CLEAR", "EMD PRE RESERVED SEAT ASSIGNMENT"
+	case strings.Contains(str(row, "agtdcr"), "OT1"):
+		return "UNCLEAR", "BOOKING BY BOOK CABIN"
+	}
+	return "UNCLEAR", "PRINT HISTORY CHECK-IN"
+}
+
+// Hitung field turunan yang diminta format
+func derive(row bson.M, fields []string, free map[string]bool) {
+	for _, f := range fields {
+		switch f {
+		case "status_sa", "note_sa":
+			status, note := seatAssign(row, free)
+			row["status_sa"], row["note_sa"] = status, note
+		case "excess_baggage":
+			row[f] = number(row, "ftotbt") - number(row, "wtotbt")
+		case "should_pay":
+			row[f] = number(row, "ptotbt") + number(row, "ftotbt") - number(row, "wtotbt")
+		case "irregularity":
+			if code := str(row, "codeir"); code != "" {
+				row[f] = fmt.Sprintf("%s %s%s/%s", code, str(row, "airlir"), str(row, "flnbir"), str(row, "dateir"))
+			}
+		case "issued_by":
+			row[f] = str(row, "hmeloc") + str(row, "agtdie")
+		case "paper_ticket":
+			// isitpt di DB lama sebagian tersimpan sebagai ekspresi, jadi dihitung ulang
+			if strings.Contains(str(row, "codels"), "TKT") {
+				row[f] = "TKT"
+			}
+		}
+	}
+}
+
+// Filter format -> kondisi mongo. Field boleh nama lama atau nama aplikasi
+// (mis. "region" -> provnc). Operator: in, out, regex.
+func formatConds(filters []modelUser.UserRolesFilter) bson.A {
+	conds := bson.A{}
+	for _, f := range filters {
+		field := f.Field
+		if legacy, ok := legacyField[field]; ok {
+			field = legacy
+		}
+		if field == "" || strings.EqualFold(field, "all") || len(f.Value) == 0 {
+			continue
+		}
+		switch strings.ToLower(f.Operator) {
+		case "out":
+			conds = append(conds, bson.M{field: bson.M{"$nin": f.Value}})
+		case "regex":
+			or := bson.A{}
+			for _, v := range f.Value {
+				or = append(or, bson.M{field: handlerPublic.SearchRegex(v)})
+			}
+			conds = append(conds, bson.M{"$or": or})
+		default:
+			conds = append(conds, bson.M{field: bson.M{"$in": f.Value}})
+		}
+	}
+	return conds
+}
+
+// Format detail yang boleh dipakai user: menu FLIGHT, module DETAIL,
+// sub yang punya permit PMT_FLIGHT_GET_<SUB>_DETAIL_VIEW, dan key format
+// ada di token (atau SUPER).
+func allowedDetailFormats(claims *modelUser.UserJWT) ([]modelUser.UserFormats, error) {
+	find := bson.M{"menu": "FLIGHT", "module": "DETAIL", "status": bson.M{"$ne": "inactive"}}
+	if !slices.Contains(claims.FormatKey, "SUPER") {
+		find["key"] = bson.M{"$in": claims.FormatKey}
+	}
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: find}},
+		{{Key: "$sort", Value: bson.D{{Key: "sub", Value: -1}, {Key: "key", Value: 1}}}},
+	}
+	rows, err := handlerPublic.GetPagedata[modelUser.UserFormats]("user_format", pipeline, 0, 0)
+	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
+		return nil, err
+	}
+	super := slices.Contains(claims.PermitKey, "SUPER")
+	out := []modelUser.UserFormats{}
+	for _, f := range rows.Data {
+		if super || slices.Contains(claims.PermitKey, "PMT_FLIGHT_GET_"+f.Sub+"_DETAIL_VIEW") {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// GET /flight/detail-formats: pilihan format untuk tabel detail
+func DetailFormats(c *gin.Context) {
+	claims, ok := handlerPublic.GetClaims(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
+		return
+	}
+	formats, err := allowedDetailFormats(claims)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "format not available"})
+		return
+	}
+	type option struct {
+		Key   string `json:"key"`
+		Title string `json:"title"`
+		Sub   string `json:"sub"`
+	}
+	list := []option{}
+	for _, f := range formats {
+		list = append(list, option{Key: f.Key, Title: f.Title, Sub: f.Sub})
+	}
+
+	// Rentang tanggal (min/max input tanggal) & default = tanggal terakhir.
+	// Diambil dari psglst_psgsmr (lebih ringan dari psgdtl), dengan filter
+	// yang sama seperti insight: region role user dan flight PDC. Di
+	// production data summary & detail berjalan bersamaan.
+	findRole, ok := roleFilter(c)
+	if !ok {
+		return
+	}
+	pre, _ := legacyMatch(findRole)
+	var rng []struct {
+		First int32 `bson:"first"`
+		Last  int32 `bson:"last"`
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection(flightCollection)
+	cursor, err := table.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: pre}},
+		{{Key: "$group", Value: bson.M{"_id": nil, "first": bson.M{"$min": "$datefl"}, "last": bson.M{"$max": "$datefl"}}}},
+	})
+	if err == nil {
+		err = cursor.All(ctx, &rng)
+	}
+	if err != nil {
+		log.Printf("rentang tanggal detail gagal dibaca: %v", err)
+	}
+	var first, last int32
+	if len(rng) > 0 {
+		first, last = rng[0].First, rng[0].Last
+	}
+	c.JSON(http.StatusOK, gin.H{"formats": list, "first_date": first, "last_date": last})
+}
+
+// GET /flight/details: data penumpang sesuai format
+func Details(c *gin.Context) {
+	claims, ok := handlerPublic.GetClaims(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
+		return
+	}
+
+	// Format harus termasuk yang boleh dipakai user
+	formats, err := allowedDetailFormats(claims)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "format not available"})
+		return
+	}
+	idx := slices.IndexFunc(formats, func(f modelUser.UserFormats) bool { return f.Key == c.Query("format") })
+	if idx < 0 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "format tidak tersedia untuk user ini"})
+		return
+	}
+	format := formats[idx]
+
+	// Filter role (region) diterjemahkan ke field lama
+	findRole, ok := roleFilter(c)
+	if !ok {
+		return
+	}
+	pre, _ := splitFilter(findRole)
+	conds := bson.A{}
+	for k, v := range pre {
+		conds = append(conds, bson.M{k: v})
+	}
+	conds = append(conds, formatConds(format.Filters)...)
+
+	// Tanggal wajib (collection besar), maksimal detailMaxDays hari
+	start, startTime, errStart := parseDateOperating(c.Query("date_start"))
+	end, endTime, errEnd := parseDateOperating(c.DefaultQuery("date_end", c.Query("date_start")))
+	if errStart != nil || errEnd != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "date_start dan date_end wajib (YYYY-MM-DD)"})
+		return
+	}
+	if endTime.Before(startTime) {
+		start, end, startTime, endTime = end, start, endTime, startTime
+	}
+	if endTime.Sub(startTime) > (detailMaxDays-1)*24*time.Hour {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("rentang tanggal maksimal %d hari", detailMaxDays)})
+		return
+	}
+	conds = append(conds, bson.M{"datefl": bson.M{"$gte": start, "$lte": end}})
+
+	// Filter dari user
+	upper := func(key string) string { return strings.ToUpper(strings.TrimSpace(c.Query(key))) }
+	if v := upper("airline"); v != "" {
+		conds = append(conds, bson.M{"airlfl": v})
+	}
+	if v := upper("departure"); v != "" {
+		conds = append(conds, bson.M{"depart": v})
+	}
+	if v := upper("flight_number"); v != "" {
+		conds = append(conds, bson.M{"flnbfl": strings.TrimLeft(v, "0")})
+	}
+	if v := upper("route"); v != "" {
+		conds = append(conds, bson.M{"routfl": handlerPublic.SearchRegex(v)})
+	}
+	if v := strings.TrimSpace(c.Query("search")); v != "" {
+		regex := handlerPublic.SearchRegex(v)
+		conds = append(conds, bson.M{"$or": bson.A{
+			bson.M{"tktnvc": regex}, bson.M{"tktnfl": regex}, bson.M{"pnrcde": regex},
+			bson.M{"nmelst": regex}, bson.M{"nmefst": regex}}})
+	}
+
+	// Proyeksi hanya field yang dipakai format (+ kebutuhan field turunan)
+	project := bson.M{"_id": 0}
+	for _, f := range format.Fields {
+		if needs, isDerived := derivedNeeds[f]; isDerived {
+			for _, n := range needs {
+				project[n] = 1
+			}
+		} else {
+			project[f] = 1
+		}
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	limit = min(max(limit, 1), 100)
+	base := mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"$and": conds}}},
+		{{Key: "$sort", Value: bson.D{{Key: "datefl", Value: 1}, {Key: "prmkey", Value: 1}}}},
+	}
+	after := mongo.Pipeline{{{Key: "$project", Value: project}}}
+	rows, err := handlerPublic.GetPagedataThen[bson.M](detailCollection, base, after, page, limit)
+	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
+		log.Printf("detail %s gagal: %v", format.Key, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "detail not available"})
+		return
+	}
+
+	// Field turunan & hanya kirim kolom format
+	var free map[string]bool
+	if slices.Contains(format.Fields, "status_sa") || slices.Contains(format.Fields, "note_sa") {
+		free = seatFreeSet()
+	}
+	data := make([]bson.M, 0, len(rows.Data))
+	for _, row := range rows.Data {
+		derive(row, format.Fields, free)
+		out := bson.M{}
+		for _, f := range format.Fields {
+			if v, has := row[f]; has {
+				out[f] = v
+			}
+		}
+		data = append(data, out)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"format":  gin.H{"key": format.Key, "title": format.Title, "sub": format.Sub},
+		"columns": detailColumns(format.Fields),
+		"details": gin.H{"data": data, "total": rows.Total},
+	})
+}

@@ -1,63 +1,106 @@
-import AssetButton from "@/assets/button";
+"use client";
+
+import { useState } from "react";
 import {
-  AssetLayoutBtext,
   AssetLayoutScrolly,
   AssetLayoutTable,
   AssetLayoutTbodym,
-  AssetLayoutTbodyr,
   AssetLayoutThead,
 } from "@/assets/layout";
-import { FileEditIcon } from "lucide-react";
-
-import AssetCard from "@/assets/card";
 import { agregatesType } from "../../models/model";
+import { AssetCell } from "@/assets/cell";
+import { AssetStatus } from "@/assets/status";
+import { statusBreakEven } from "@/lib/kpi";
+
+// Columns management needs first; the rest are behind "Show all columns"
+const KEY_COLUMNS: (keyof agregatesType)[] = [
+  "date_operating",
+  "airline_operating",
+  "flight_number_operating",
+  "route_operating",
+  "time_bucket_operating",
+  "aircraft_type",
+  "total_passenger",
+  "total_seat_configuration",
+  "load_factor",
+  "flight_hour",
+  "total_revenue",
+  "total_cost",
+  "revenue_perhour",
+  "cost_perhour",
+];
 
 export default function TableAgregate({
   arrayObj,
 }: {
   arrayObj: agregatesType[];
 }) {
+  const [showAll, showAllSet] = useState(false);
+
+  if (!arrayObj || arrayObj.length === 0)
+    return (
+      <AssetLayoutScrolly className="h-40 p-3">
+        <div className="flex h-full items-center justify-center text-slate-500">
+          No flights found. Try changing the search filters.
+        </div>
+      </AssetLayoutScrolly>
+    );
+
+  const allKeys = Object.keys(arrayObj[0]) as (keyof agregatesType)[];
+  const keys = showAll
+    ? [
+        ...KEY_COLUMNS.filter((k) => allKeys.includes(k)),
+        ...allKeys.filter((k) => !KEY_COLUMNS.includes(k)),
+      ]
+    : KEY_COLUMNS.filter((k) => allKeys.includes(k));
+  const head = Object.fromEntries([...keys, "result"].map((k) => [k, ""]));
+
   return (
-    <AssetLayoutScrolly className="h-120 p-3">
-      {arrayObj && (
+    <div className="flex flex-col gap-1">
+      <div className="flex justify-end px-1">
+        <button
+          type="button"
+          onClick={() => showAllSet((v) => !v)}
+          className="cursor-pointer rounded-md px-2 py-1 text-xs font-semibold text-sky-800 hover:bg-white"
+        >
+          {showAll
+            ? "Show key columns only"
+            : `Show all columns (${allKeys.length})`}
+        </button>
+      </div>
+      <AssetLayoutScrolly className="h-120 p-3">
         <AssetLayoutTable>
-          <AssetLayoutThead object={arrayObj[0]} stickyr={["Action"]} />
+          <AssetLayoutThead object={head} />
           <tbody>
-            {arrayObj.map((row, key) => (
-              <tr key={key}>
-                {Object.entries(row || {}).map(([key, col]) => (
-                  <AssetLayoutTbodym key={key}>
-                    {key === "status" ? (
-                      col === "inactive" ? (
-                        <AssetCard fst={col} />
-                      ) : col === "passive" ? (
-                        <AssetCard scd={col} />
-                      ) : (
-                        <AssetCard trd={col as string} />
-                      )
+            {arrayObj.map((row, idx) => {
+              const status = statusBreakEven(
+                row.revenue_perhour,
+                row.cost_perhour,
+              );
+              return (
+                <tr key={row.primary_key || idx} className="hover:bg-white/60">
+                  {keys.map((key) => (
+                    <AssetLayoutTbodym key={key}>
+                      <AssetCell name={key} value={row[key]} />
+                    </AssetLayoutTbodym>
+                  ))}
+                  <AssetLayoutTbodym>
+                    {status === "none" ? (
+                      <span className="text-slate-400">-</span>
                     ) : (
-                      <AssetLayoutBtext
-                        className="max-w-32 md:max-w-60"
-                        str={col}
+                      <AssetStatus
+                        status={status === "critical" ? "critical" : "good"}
+                        label={status === "critical" ? "Loss" : "Profit"}
+                        size="xs"
                       />
                     )}
                   </AssetLayoutTbodym>
-                ))}
-                <AssetLayoutTbodyr>
-                  <AssetButton
-                    className="h-7 w-7"
-                    color="danger"
-                    active="pasive"
-                    // action={}
-                  >
-                    <FileEditIcon />
-                  </AssetButton>
-                </AssetLayoutTbodyr>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </AssetLayoutTable>
-      )}
-    </AssetLayoutScrolly>
+      </AssetLayoutScrolly>
+    </div>
   );
 }

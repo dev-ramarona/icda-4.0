@@ -1,149 +1,202 @@
 import { AssetInput } from "@/assets/input";
 import { AssetLayoutFix } from "@/assets/layout";
-import AssetSummaries from "@/assets/summaries";
+import AssetKpi from "@/assets/kpi";
 import {
-  CalendarArrowDown,
+  BadgeDollarSign,
   CalendarDaysIcon,
-  ChevronDown,
-  ChevronsUpDown,
-  Clock3,
-  DollarSign,
   Gauge,
+  PlaneTakeoff,
+  Scale,
   UsersRound,
+  Wallet,
 } from "lucide-react";
 import {
   initialsType,
   InsightTypeKpi,
+  InsightTypeTrend,
   queryFlightType,
 } from "../../models/model";
 import { LibFormatNumberToDate } from "@/lib/format";
+import {
+  fmtInt,
+  fmtPercent,
+  fmtRupiah,
+  fmtYymmdd,
+  KPI_TARGET,
+  statusBreakEven,
+  statusByTarget,
+  statusProfit,
+} from "@/lib/kpi";
 
 export default function CardInsight({
   querys,
   initialData,
   dataInsight,
+  trend,
   totalDataPrv,
 }: {
   querys: queryFlightType;
   initialData: initialsType;
   dataInsight: InsightTypeKpi;
+  trend: InsightTypeTrend[];
   totalDataPrv: number;
 }) {
-  return (
-    <div className="grid grid-cols-2 justify-center gap-3 xl:grid-cols-3 2xl:grid-cols-6">
-      <AssetLayoutFix>
-        <div className="flex h-full w-full flex-col items-center justify-center">
-          <div className="text-center text-sm font-semibold text-slate-600">
-            Select date global
-          </div>
-          <AssetInput
-            className="h-8 w-33"
-            queryKey="insight_dot"
-            typeData="date"
-            rangeDate={initialData.dates}
-            queryVal={
-              querys.insight_dot ||
-              LibFormatNumberToDate(
-                initialData.dates[initialData.dates.length - 1],
-              )
-            }
-            needQuery={true}
-          >
-            <CalendarDaysIcon className="text-slate-400" />
-          </AssetInput>
-        </div>
-      </AssetLayoutFix>
-      <AssetLayoutFix>
-        <AssetSummaries
-          title="Revenue per hour"
-          amount={dataInsight.rph}
-          previous={dataInsight.rphprv}
-          day={totalDataPrv}
-          icon={<DollarSign />}
-          formatValue={(v: number) =>
-            "Rp " + new Intl.NumberFormat("id-ID").format(v)
-          }
-        />
-      </AssetLayoutFix>
-      <AssetLayoutFix>
-        <AssetSummaries
-          title="Revenue per pax"
-          amount={dataInsight.rpp}
-          previous={dataInsight.rppprv}
-          day={totalDataPrv}
-          icon={<DollarSign />}
-          formatValue={(v: number) =>
-            "Rp " + new Intl.NumberFormat("id-ID").format(v)
-          }
-        />
-      </AssetLayoutFix>
-      <AssetLayoutFix>
-        <AssetSummaries
-          title="Total Passenger"
-          amount={dataInsight.pax}
-          previous={dataInsight.paxprv}
-          day={totalDataPrv}
-          icon={<UsersRound />}
-        />
-      </AssetLayoutFix>
-      <AssetLayoutFix>
-        <AssetSummaries
-          title="Load factor"
-          amount={dataInsight.lf}
-          previous={dataInsight.lfprv}
-          day={totalDataPrv}
-          icon={<Gauge />}
-          formatValue={(v: number) => v + "%"}
-        />
-      </AssetLayoutFix>
-      <AssetLayoutFix>
-        <AssetSummaries
-          title="Total flight hour"
-          amount={dataInsight.flh}
-          previous={dataInsight.flhprv}
-          day={totalDataPrv}
-          icon={<Clock3 />}
-        />
-      </AssetLayoutFix>
+  const kpi = dataInsight;
+  const baseline = `${totalDataPrv}-day avg`;
+  const spark = (key: keyof InsightTypeTrend) =>
+    trend.map((t) => Number(t[key]));
+  const margin = kpi.rph > 0 ? ((kpi.rph - kpi.cph) / kpi.rph) * 100 : 0;
+  const dataDate = kpi.date ? fmtYymmdd(kpi.date) : "";
+  const requested = querys.insight_dot;
+  const staleData =
+    kpi.date > 0 && requested && LibFormatNumberToDate(kpi.date) !== requested;
 
-      {/* <AssetLayoutFix>
-        <div className="text-base font-semibold">Total permit</div>
-        <div className="flex h-full w-full flex-wrap items-center justify-start gap-3">
-          <FileSliders className="h-10 w-10 rounded-xl bg-sky-200 p-2 text-sky-800 ring ring-white" />
-          <div className="flex items-center text-2xl">
-            <span className="font-mono">123K</span>
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Date + profitability headline */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <AssetLayoutFix>
+          <div className="flex h-full w-full flex-col justify-center gap-1">
+            <div className="text-sm font-semibold text-slate-600">
+              Reporting date
+            </div>
+            <AssetInput
+              className="h-9 w-full"
+              queryKey="insight_dot"
+              typeData="date"
+              rangeDate={initialData.dates}
+              queryVal={
+                querys.insight_dot ||
+                LibFormatNumberToDate(
+                  initialData.dates[initialData.dates.length - 1],
+                )
+              }
+              needQuery={true}
+            >
+              <CalendarDaysIcon className="text-slate-400" />
+            </AssetInput>
+            <div className="text-xs text-slate-500">
+              {staleData
+                ? `No data on this date. Showing last available: ${dataDate}`
+                : `Compared with the previous ${totalDataPrv} days`}
+            </div>
           </div>
-          <div className="ml-3 flex flex-col items-center justify-center">
-            <span>
-              <ChevronsUp className="text-green-600" strokeWidth={3} />
-            </span>
-            <span className="text-sm">52%</span>
+        </AssetLayoutFix>
+        <AssetLayoutFix className="h-full w-full md:col-span-2">
+          <div className="grid h-full grid-cols-1 gap-3 sm:grid-cols-2">
+            <AssetKpi
+              label="Profit (day)"
+              value={kpi.profit}
+              previous={kpi.profitprv}
+              baseline={baseline}
+              format={fmtRupiah}
+              status={statusProfit(kpi.profit)}
+              statusLabel={kpi.profit >= 0 ? "Profit" : "Loss"}
+              spark={spark("profit")}
+              icon={<BadgeDollarSign />}
+              hint="Total revenue minus total operating cost (cost/hr x flight hours) on the reporting date"
+            />
+            <AssetKpi
+              label="Revenue vs cost / hr"
+              value={kpi.rph}
+              previous={kpi.rphprv}
+              baseline={baseline}
+              format={fmtRupiah}
+              status={statusBreakEven(kpi.rph, kpi.cph)}
+              statusLabel={
+                kpi.rph >= kpi.cph
+                  ? `Above cost by ${fmtPercent(margin)}`
+                  : `Below cost by ${fmtPercent(Math.abs(margin))}`
+              }
+              spark={spark("rph")}
+              icon={<Scale />}
+              hint={`Revenue per flight hour. Cost per hour: ${fmtRupiah(kpi.cph)}. Below cost means each hour flown loses money.`}
+            />
           </div>
-          <div className="p-1">
-            <div>Prev AVG 30 day</div>
-            <div>123K</div>
-          </div>
-        </div>
-      </AssetLayoutFix>
-      <AssetLayoutFix>
-        <div className="text-base font-semibold">Total account</div>
-        <div className="flex h-full w-full flex-wrap items-center justify-start gap-3">
-          <KeyRound className="h-10 w-10 rounded-xl bg-sky-200 p-2 text-sky-800 ring ring-white" />
-          <div className="flex items-center text-2xl">
-            <span className="font-mono">48</span>
-          </div>
-          <div className="ml-3 flex flex-col items-center justify-center">
-            <span>
-              <ChevronsUp className="text-green-600" strokeWidth={3} />
-            </span>
-            <span className="text-sm">52%</span>
-          </div>
-          <div className="p-1">
-            <div>Prev AVG 30 day</div>
-            <div>48</div>
-          </div>
-        </div>
-      </AssetLayoutFix> */}
+        </AssetLayoutFix>
+      </div>
+
+      {/* Operational KPIs */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+        <AssetLayoutFix>
+          <AssetKpi
+            label="Profitable flights"
+            value={kpi.profit_prstnc}
+            previous={kpi.profit_prstncprv}
+            baseline={baseline}
+            format={fmtPercent}
+            status={statusByTarget(
+              kpi.profit_prstnc,
+              KPI_TARGET.profitableFlights,
+            )}
+            spark={spark("profit_prstnc")}
+            icon={<Wallet />}
+            hint={`Share of flights with revenue/hr >= cost/hr. Target >= ${KPI_TARGET.profitableFlights.good}%`}
+          />
+        </AssetLayoutFix>
+        <AssetLayoutFix>
+          <AssetKpi
+            label="Load factor"
+            value={kpi.lf}
+            previous={kpi.lfprv}
+            baseline={baseline}
+            format={fmtPercent}
+            status={statusByTarget(kpi.lf, KPI_TARGET.lf)}
+            spark={spark("lf")}
+            icon={<Gauge />}
+            hint={`Passengers / seats. Target >= ${KPI_TARGET.lf.good}%, watch below ${KPI_TARGET.lf.good}%, action below ${KPI_TARGET.lf.warning}%`}
+          />
+        </AssetLayoutFix>
+        <AssetLayoutFix>
+          <AssetKpi
+            label="Cost / hr"
+            value={kpi.cph}
+            previous={kpi.cphprv}
+            baseline={baseline}
+            format={fmtRupiah}
+            higherIsBetter={false}
+            spark={spark("cph")}
+            icon={<Scale />}
+            hint="Operating cost per flight hour (lower is better)"
+          />
+        </AssetLayoutFix>
+        <AssetLayoutFix>
+          <AssetKpi
+            label="Revenue / pax"
+            value={kpi.rpp}
+            previous={kpi.rppprv}
+            baseline={baseline}
+            format={fmtRupiah}
+            spark={spark("rpp")}
+            icon={<BadgeDollarSign />}
+            hint="Average revenue per passenger"
+          />
+        </AssetLayoutFix>
+        <AssetLayoutFix>
+          <AssetKpi
+            label="Passengers"
+            value={kpi.pax}
+            previous={kpi.paxprv}
+            baseline={baseline}
+            format={fmtInt}
+            spark={spark("pax")}
+            icon={<UsersRound />}
+            hint="Passengers flown on the reporting date vs daily average"
+          />
+        </AssetLayoutFix>
+        <AssetLayoutFix>
+          <AssetKpi
+            label="Flights operated"
+            value={kpi.flight}
+            previous={kpi.flightprv}
+            baseline={baseline}
+            format={fmtInt}
+            spark={spark("flight")}
+            icon={<PlaneTakeoff />}
+            hint={`Flights operated. Flight hours: ${kpi.flh} (avg ${kpi.flhprv})`}
+          />
+        </AssetLayoutFix>
+      </div>
     </div>
   );
 }

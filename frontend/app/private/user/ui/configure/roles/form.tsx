@@ -3,6 +3,8 @@ import { AssetInput, AssetSelect } from "@/assets/input";
 import {
   ActivitySquare,
   FileSlidersIcon,
+  Heading,
+  Text,
   GitCompare,
   KeyRound,
   LayoutPanelTop,
@@ -63,8 +65,8 @@ export default function FormRoles({
     if (actionData?.createn) {
       labelSet("Create Role");
     } else labelSet("Update Role");
-    if (actionData?.status) statusSet(actionData.status);
-  });
+    statusSet(actionData?.status || "active");
+  }, [actionData]);
 
   // Action add more filter
   const filterBlank: filtersType = { field: "", operator: "in", value: [] };
@@ -103,17 +105,46 @@ export default function FormRoles({
         <AssetInput
           className="h-7 w-full"
           titleHide={true}
-          queryKey="rolekey"
-          titleInput="RLE_(SEGMENT)_(KEY)"
+          queryKey="key"
+          titleInput="RLE:(MODULE):(SCOPE) e.g RLE:REVENUE:JAWA"
           typeData="text"
-          queryVal={actionData?.rolekey}
+          queryVal={actionData?.key}
           readOnly={!actionData?.createn}
         >
           <ShieldKeyholeIcon className="w-4 text-slate-400" />
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Filter</div>
+        <div className="p-1 text-sm font-medium">Title</div>
+        <AssetInput
+          className="h-7 w-full"
+          titleHide={true}
+          queryKey="title"
+          titleInput="e.g Revenue Jawa"
+          typeData="text"
+          queryVal={actionData?.title}
+        >
+          <Heading className="w-4 text-slate-400" />
+        </AssetInput>
+      </div>
+      <div>
+        <div className="p-1 text-sm font-medium">Description</div>
+        <AssetInput
+          className="h-7 w-full"
+          titleHide={true}
+          queryKey="description"
+          titleInput="What this role can do"
+          typeData="text"
+          queryVal={actionData?.description}
+        >
+          <Text className="w-4 text-slate-400" />
+        </AssetInput>
+      </div>
+      <div>
+        <div className="p-1 text-sm font-medium">Data filter</div>
+        <div className="px-1 pb-1 text-xs text-slate-500">
+          Leave the field empty to allow all data. Separate values with |
+        </div>
         <AnimatePresence>
           {filter.map((val, idx) => (
             <motion.div
@@ -130,7 +161,7 @@ export default function FormRoles({
                     className="h-7 w-full"
                     titleHide={true}
                     queryKey="field"
-                    titleInput="Name of field"
+                    titleInput="e.g region"
                     typeData="text"
                     queryVal={val?.field}
                   >
@@ -156,7 +187,7 @@ export default function FormRoles({
                     className="h-7 w-full"
                     titleHide={true}
                     queryKey="value"
-                    titleInput="Name of value"
+                    titleInput="e.g REG Jawa|REG Bali-NTT"
                     typeData="text"
                     queryVal={val?.value.join("|")}
                   >
@@ -199,7 +230,7 @@ export default function FormRoles({
           className="h-7 w-full"
           titleHide={true}
           queryKey="formats"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Select formats"
           selectVal={formatKeys}
           queryVal={actionData?.formats}
           multiple={true}
@@ -213,7 +244,7 @@ export default function FormRoles({
           className="h-7 w-full"
           titleHide={true}
           queryKey="permits"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Select permits"
           selectVal={permitKeys}
           queryVal={actionData?.permits}
           multiple={true}
@@ -227,7 +258,7 @@ export default function FormRoles({
           className="h-7 w-full"
           titleHide={true}
           queryKey="status"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}
           queryVal={status}
         >

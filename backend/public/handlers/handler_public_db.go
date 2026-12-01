@@ -4,6 +4,7 @@ import (
 	modelPublic "backend/public/models"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -12,10 +13,13 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
+// ErrNotFound dikembalikan GetPagedata ketika hasil query kosong
+var ErrNotFound = errors.New("data not found")
+
 // Connect mongodb
 func ConnectDB() {
 	if MongoDomain == "" {
-		log.Fatal("MONGO_URI tidak diset")
+		log.Fatal("MONGO_DOMAIN tidak diset")
 	}
 
 	// Set max and min poolsize
@@ -50,9 +54,10 @@ func PushSingle(mongoModel []mongo.WriteModel, collection string) error {
 	options := options.BulkWrite().SetOrdered(false)
 	_, err := table.BulkWrite(ctx, mongoModel, options)
 	if err != nil {
-		return errors.New("error bulk")
+		log.Printf("bulk write %s gagal: %v", collection, err)
+		return fmt.Errorf("error bulk: %w", err)
 	}
-	return err
+	return nil
 }
 
 // Input to the database All
@@ -69,15 +74,28 @@ func PushBulk(mapMongoModel map[string]*[]mongo.WriteModel, limit int) error {
 	return nil
 }
 
-// Push db
+// Push db (upsert: dipakai untuk create)
 func PushDB(body any, collection string, bsonm bson.M) error {
-	errPush := PushSingle([]mongo.WriteModel{
+	return PushSingle([]mongo.WriteModel{
 		mongo.NewUpdateOneModel().
 			SetFilter(bsonm).
 			SetUpdate(bson.M{"$set": body}).
 			SetUpsert(true)}, collection)
-	if errPush != nil {
-		return errPush
+}
+
+// UpdateDB mengupdate 1 dokumen yang sudah ada (tanpa upsert).
+// Return ErrNotFound kalau dokumen tidak ditemukan.
+func UpdateDB(body any, collection string, bsonm bson.M) error {
+	table := Client.Database(MongoDBName).Collection(collection)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := table.UpdateOne(ctx, bsonm, bson.M{"$set": body})
+	if err != nil {
+		log.Printf("update %s gagal: %v", collection, err)
+		return fmt.Errorf("error update: %w", err)
+	}
+	if res.MatchedCount == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -86,7 +104,18 @@ func PushDB(body any, collection string, bsonm bson.M) error {
 func GetPagedata[T any](
 	collection string,
 	pipeline mongo.Pipeline,
-	page, limit int, testx ...string) (modelPublic.PublicPagedata[T], error) {
+	page, limit int) (modelPublic.PublicPagedata[T], error) {
+	return GetPagedataThen[T](collection, pipeline, nil, page, limit)
+}
+
+// GetPagedataThen sama seperti GetPagedata, tapi stage `after` hanya
+// dijalankan pada data halaman ini (setelah skip/limit). Dipakai untuk
+// proyeksi mahal yang tidak perlu dihitung untuk semua dokumen.
+func GetPagedataThen[T any](
+	collection string,
+	pipeline mongo.Pipeline,
+	after mongo.Pipeline,
+	page, limit int) (modelPublic.PublicPagedata[T], error) {
 	finalres := modelPublic.PublicPagedata[T]{Data: []T{}}
 
 	// Connect to database
@@ -99,13 +128,17 @@ func GetPagedata[T any](
 	stages = append(stages, pipeline...)
 
 	// Set page and limit
+	// limit <= 0 berarti ambil semua data (dipakai internal)
 	page = max(page, 1)
-	limit = min(limit, 800000)
+	limit = min(max(limit, 0), 800000)
 	dataPipeline := bson.A{}
 	if limit != 0 {
 		dataPipeline = append(dataPipeline,
 			bson.D{{Key: "$skip", Value: (page - 1) * limit}},
 			bson.D{{Key: "$limit", Value: limit}})
+	}
+	for _, stage := range after {
+		dataPipeline = append(dataPipeline, stage)
 	}
 	stages = append(stages, bson.D{
 		{Key: "$facet", Value: bson.D{
@@ -138,17 +171,7 @@ func GetPagedata[T any](
 
 	// If no data found return error
 	if len(finalres.Data) == 0 {
-		return finalres, errors.New("data not found")
+		return finalres, ErrNotFound
 	}
-
-	// Final Result
-	// if len(testx) > 0 {
-	// 	fmt.Println("xxx")
-	// 	fmt.Println(cursor)
-	// 	b, _ := json.MarshalIndent(cursor, " ", " ")
-	// 	fmt.Println(string(b))
-	// 	fmt.Println(finalres)
-	// 	fmt.Println("xxx")
-	// }
 	return finalres, nil
 }

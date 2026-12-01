@@ -9,8 +9,13 @@ export default async function FetchAgregate({
   querys: queryFlightType;
   verifyPermit?: boolean;
 }) {
-  // Dijalankan paralel, bukan berurutan
   if (verifyPermit) return null;
-  const [resAgregates] = await Promise.all([ListAgregates(querys)]);
-  return <Agregate querys={querys} dataAgregates={resAgregates.data} />;
+  const resAgregates = await ListAgregates(querys);
+  return (
+    <Agregate
+      querys={querys}
+      dataAgregates={resAgregates.data}
+      totalAgregates={resAgregates.total}
+    />
+  );
 }

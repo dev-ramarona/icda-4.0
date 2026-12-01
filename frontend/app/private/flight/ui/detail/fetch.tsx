@@ -1,4 +1,4 @@
-import { ListAgregates } from "../../handlers/flight";
+import { ListDetailFormats, ListDetails } from "../../handlers/flight";
 import { queryFlightType } from "../../models/model";
 import Detail from "./detail";
 
@@ -9,8 +9,25 @@ export default async function FetchDetail({
   querys: queryFlightType;
   verifyPermit?: boolean;
 }) {
-  // Dijalankan paralel, bukan berurutan
   if (verifyPermit) return null;
-  const [resAgregates] = await Promise.all([ListAgregates(querys)]);
-  return <Detail querys={querys} dataAgregates={resAgregates.data} />;
+  const options = await ListDetailFormats();
+  if (options.formats.length === 0) return null;
+  const res = await ListDetails(querys, options);
+  return (
+    <Detail
+      querys={querys}
+      formats={options.formats}
+      format={res.format}
+      columns={res.columns}
+      rows={res.details.data}
+      total={res.details.total}
+      date={res.date}
+      rangeDate={
+        options.first_date && options.last_date
+          ? [options.first_date, options.last_date]
+          : undefined
+      }
+      error={res.error}
+    />
+  );
 }

@@ -116,15 +116,29 @@ type FlightInsightKpi struct {
 	Pax    int32   `bson:"pax,omitempty" json:"pax,omitempty"`
 	Paxprv int32   `bson:"paxprv,omitempty" json:"paxprv,omitempty"`
 	Lf     float64 `bson:"lf,omitempty" json:"lf,omitempty"`
-	Lfprv  int32   `bson:"lfprv,omitempty" json:"lfprv,omitempty"`
+	Lfprv  float64 `bson:"lfprv,omitempty" json:"lfprv,omitempty"`
 	Flh    float64 `bson:"flh,omitempty" json:"flh,omitempty"`
 	Flhprv float64 `bson:"flhprv,omitempty" json:"flhprv,omitempty"`
+
+	// KPI untuk keputusan manajemen: biaya, profit, dan % penerbangan untung
+	Cph             float64 `json:"cph"`
+	Cphprv          float64 `json:"cphprv"`
+	Profit          float64 `json:"profit"`
+	Profitprv       float64 `json:"profitprv"`
+	ProfitPrstnc    float64 `json:"profit_prstnc"`
+	ProfitPrstncprv float64 `json:"profit_prstncprv"`
+	Flight          int32   `json:"flight"`
+	Flightprv       int32   `json:"flightprv"`
+	Date            int32   `json:"date"`
 }
 type FlightInsightKpiPrev struct {
-	Pax  int32   `bson:"pax,omitempty" json:"pax,omitempty"`
-	Seat int32   `bson:"seat,omitempty" json:"seat,omitempty"`
-	Flh  float64 `bson:"flh,omitempty" json:"flh,omitempty"`
-	Rev  float64 `bson:"rev,omitempty" json:"rev,omitempty"`
+	Pax          int32   `bson:"pax,omitempty" json:"pax,omitempty"`
+	Seat         int32   `bson:"seat,omitempty" json:"seat,omitempty"`
+	Flh          float64 `bson:"flh,omitempty" json:"flh,omitempty"`
+	Rev          float64 `bson:"rev,omitempty" json:"rev,omitempty"`
+	Cost         float64 `bson:"cost,omitempty" json:"cost,omitempty"`
+	Flight       int32   `bson:"flight,omitempty" json:"flight,omitempty"`
+	ProfitFlight int32   `bson:"profit_flight,omitempty" json:"profit_flight,omitempty"`
 }
 
 // Flight Agregates

@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/backend";
 import { setSessionCookies, TokenPair } from "@/lib/session";
@@ -17,13 +18,23 @@ export async function HandlerLogin(
   const password = String(formData.get("password") ?? "");
   if (!username || !password)
     return { error: "username dan password wajib diisi" };
+
+  // Teruskan IP user supaya rate limit backend per user, bukan per server Next
+  const reqHeaders = await headers();
+  const clientIp =
+    reqHeaders.get("x-forwarded-for")?.split(",")[0].trim() ||
+    reqHeaders.get("x-real-ip") ||
+    undefined;
+
   const res = await backendFetch<TokenPair & { error?: string }>(
     "/icda/v1/user/login",
-    { method: "POST", body: { username, password } },
+    { method: "POST", body: { username, password }, clientIp },
   );
   if (!res.ok) {
     if (res.status == 0) return { error: "Server offline" };
-    return { error: res.data.error ?? "Wrong Password or username" };
+    if (res.status == 429)
+      return { error: "Terlalu banyak percobaan, coba lagi sebentar lagi" };
+    return { error: res.data.error ?? "Username atau password salah" };
   }
   await setSessionCookies(res.data);
   redirect("/private");

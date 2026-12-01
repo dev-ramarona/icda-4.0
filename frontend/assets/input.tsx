@@ -21,6 +21,7 @@ export function AssetInput({
   action,
   actionEnter,
   actionInput,
+  stripChars,
 }: {
   className?: string;
   queryKey: string;
@@ -35,11 +36,19 @@ export function AssetInput({
   action?: (e: ChangeEvent<HTMLInputElement, Element>) => void;
   actionEnter?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
   actionInput?: (s: string) => string;
+  // Regex karakter yang dibuang dari input (default: selain huruf, angka, _ | - @ . spasi /)
+  stripChars?: RegExp;
 }) {
   const [tmpval, tmpvalSet] = useState(queryVal ? queryVal : "");
   const usedid = useId();
   const refDate = useRef<HTMLInputElement>(null);
-  const pickerDate = () => refDate.current?.showPicker();
+  // showPicker hanya untuk input date yang bisa diedit (readOnly akan throw error)
+  const pickerDate = () => {
+    if (typeData !== "date" || readOnly) return;
+    try {
+      refDate.current?.showPicker();
+    } catch {}
+  };
   const [queryReplace, _] = HandleQueryReplace();
   const funcReplace = function (
     e: ChangeEvent<HTMLInputElement, HTMLInputElement>,
@@ -47,11 +56,21 @@ export function AssetInput({
     action && action(e);
     const key = e.target.name;
     const val = e.target.value;
-    const trim = val.replace(/[^a-zA-Z0-9_|\-|@|.| |\/]/g, "");
+
+    // Password tidak boleh disanitasi, supaya karakter spesial (!#$%) tetap terkirim
+    if (typeData === "password") {
+      tmpvalSet(val);
+      return;
+    }
+    const trim = val.replace(stripChars ?? /[^a-zA-Z0-9_|\-|@|.| |\/]/g, "");
     const final = actionInput ? actionInput(trim) : trim;
-    tmpvalSet(final.includes("super") ? "SUPER" : final);
+
+    // Hanya kata "super" persis yang diubah menjadi key SUPER,
+    // bukan semua teks yang mengandung "super" (mis. "superadmin")
+    const value = final.toLowerCase() === "super" ? "SUPER" : final;
+    tmpvalSet(value);
     if (needQuery) {
-      queryReplace({ [key]: val });
+      queryReplace({ [key]: value });
     }
   };
   useEffect(() => {
@@ -128,6 +147,7 @@ export function AssetSelect({
   children,
   readOnly,
   needQuery,
+  resetQuery,
 }: {
   className?: string;
   queryKey: string;
@@ -139,6 +159,8 @@ export function AssetSelect({
   children?: React.ReactNode;
   readOnly?: boolean;
   needQuery?: boolean;
+  // Query lain yang ikut di-reset saat nilai berubah (mis. page saat limit diganti)
+  resetQuery?: Record<string, string | null>;
 }) {
   const [index, indexSet] = useState<"z-0" | "z-10" | "z-20">("z-0");
   const [search, searchSet] = useState("");
@@ -229,7 +251,7 @@ export function AssetSelect({
     // single select
     if (!Array.isArray(value)) {
       tmpvalSet([value]);
-      if (needQuery) queryReplace({ [queryKey]: value });
+      if (needQuery) queryReplace({ ...resetQuery, [queryKey]: value });
       clearIndex();
     }
   };

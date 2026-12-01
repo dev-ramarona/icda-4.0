@@ -2,6 +2,7 @@ package main
 
 import (
 	handlerFlight "backend/main/flight_data/handlers"
+	handlerMaster "backend/main/master/handlers"
 	handleUser "backend/main/user/handlers"
 	utlUsrconf "backend/main/user/utils"
 	handlerPublic "backend/public/handlers"
@@ -23,38 +24,58 @@ func main() {
 	vOne := r.Group("/icda/v1")
 	vOne.Use(handlerPublic.InternalOnly())
 
-	// User handler management
+	// User handler management (permit format icda_7)
+	const (
+		pmtAccountView = "PMT_USER_GET_ACCOUNT_DATA_VIEW"
+		pmtRoleView    = "PMT_USER_GET_ROLE_DATA_VIEW"
+		pmtFormatView  = "PMT_USER_GET_FORMAT_DATA_VIEW"
+		pmtPermitView  = "PMT_USER_GET_PERMIT_DATA_VIEW"
+	)
 	user := vOne.Group("/user")
 	user.POST("/login", utlUsrconf.RateLimitLogin(), handleUser.Login)
 	user.POST("/refresh", handleUser.Refresh)
 	user.Use(handlerPublic.JWTAuth())
 	{
 		user.GET("/info", handleUser.Info)
-		user.GET("/accounts", handlerPublic.RequirePermit("PMT_USER_GET_ACCOUNTS_VIEW"), handleUser.Accounts)
-		user.GET("/roles", handlerPublic.RequirePermit("PMT_USER_GET_ROLES_VIEW"), handleUser.Roles)
-		user.GET("/formats", handlerPublic.RequirePermit("PMT_USER_GET_FORMATS_VIEW"), handleUser.Formats)
-		user.GET("/permits", handlerPublic.RequirePermit("PMT_USER_GET_PERMITS_VIEW"), handleUser.Permits)
-		user.GET("/keyroles", handlerPublic.RequirePermit("PMT_USER_GET_ROLES_KEY"), handleUser.KeyRoles)
-		user.GET("/keyformats", handlerPublic.RequirePermit("PMT_USER_GET_FORMATS_KEY"), handleUser.KeyFormats)
-		user.GET("/keypermits", handlerPublic.RequirePermit("PMT_USER_GET_PERMITS_KEY"), handleUser.KeyPermits)
-		user.POST("/create/:db", handlerPublic.RequirePermit("PMT_USER_POST_ACTION_CREATE"), handleUser.Create)
-		user.PATCH("/update/:db", handlerPublic.RequirePermit("PMT_USER_PATCH_ACTION_UPDATE"), handleUser.Update)
-		// user.PATCH("/account/:user/:action", handlerPublic.RequirePermit("PMT_USER_PATCH_UPDATE"), handleUser.Account)
-		// user.GET("/permits", handlerPublic.RequirePermit(""), handleUser.Permits)
-		// user.PATCH("/password", handleUser.Login)
-		// user.PATCH("/reset", handlerPublic.RequirePermit(""), handleUser.Login)
-		// user.PATCH("/update/:db", handlerPublic.RequirePermit(""), handleUser.Login)
-		// user.POST("/create/:db", handlerPublic.RequirePermit(""), handleUser.Login)
+		user.GET("/accounts", handlerPublic.RequirePermit(pmtAccountView), handleUser.Accounts)
+		user.GET("/roles", handlerPublic.RequirePermit(pmtRoleView), handleUser.Roles)
+		user.GET("/formats", handlerPublic.RequirePermit(pmtFormatView), handleUser.Formats)
+		user.GET("/permits", handlerPublic.RequirePermit(pmtPermitView), handleUser.Permits)
+		// Daftar key dipakai sebagai pilihan di form, jadi cukup punya akses
+		// lihat data tsb atau akses membuat/mengubah data yang memakainya.
+		user.GET("/keyroles", handlerPublic.RequireAnyPermit(pmtRoleView,
+			"PMT_USER_POST_ACCOUNT_DATA_CREATE", "PMT_USER_PATCH_ACCOUNT_DATA_UPDATE"), handleUser.KeyRoles)
+		user.GET("/keyformats", handlerPublic.RequireAnyPermit(pmtFormatView,
+			"PMT_USER_POST_ROLE_DATA_CREATE", "PMT_USER_PATCH_ROLE_DATA_UPDATE"), handleUser.KeyFormats)
+		user.GET("/keypermits", handlerPublic.RequireAnyPermit(pmtPermitView,
+			"PMT_USER_POST_ROLE_DATA_CREATE", "PMT_USER_PATCH_ROLE_DATA_UPDATE"), handleUser.KeyPermits)
+		user.GET("/menus", handlerPublic.RequireAnyPermit(pmtPermitView, pmtFormatView), handleUser.Menus)
+		user.POST("/create/:db", handlerPublic.RequirePermitParam("PMT_USER_POST_%s_DATA_CREATE", "db"), handleUser.Create)
+		user.PATCH("/update/:db", handlerPublic.RequirePermitParam("PMT_USER_PATCH_%s_DATA_UPDATE", "db"), handleUser.Update)
 	}
 
-	// User flight data
+	// User flight data (saat ini hanya sub REVENUE)
 	flight := vOne.Group("/flight")
 	flight.Use(handlerPublic.JWTAuth())
 	{
-		flight.GET("/initials", handlerPublic.RequirePermit("PMT_FLIGHT_GET_INSIGHT_VIEW"), handlerFlight.Initials)
-		flight.GET("/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_INSIGHT_VIEW"), handlerFlight.Insight)
-		// flight.GET("/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_INSIGHT_VIEW"), handlerFlight.Insight)
-		flight.GET("/agregates", handlerPublic.RequirePermit("PMT_FLIGHT_GET_AGREGATES_VIEW"), handlerFlight.Agregates)
+		flight.GET("/initials", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW", "PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Initials)
+		flight.GET("/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW"), handlerFlight.Insight)
+		flight.GET("/agregates", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Agregates)
+		// Detail penumpang: sub (REVENUE/MANIFEST) dicek lagi per format di handler
+		detailView := handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_DETAIL_VIEW", "PMT_FLIGHT_GET_MANIFEST_DETAIL_VIEW")
+		flight.GET("/detail-formats", detailView, handlerFlight.DetailFormats)
+		flight.GET("/details", detailView, handlerFlight.Details)
+	}
+
+	// Master data (collection apndix_* lama). Sub dicek dari URL,
+	// daftar tabel difilter per permit di handler.
+	master := vOne.Group("/master")
+	master.Use(handlerPublic.JWTAuth())
+	{
+		master.GET("/tables", handlerMaster.Tables)
+		master.GET("/data/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_GET_%s_DATA_VIEW", "sub"), handlerMaster.Data)
+		master.POST("/create/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_POST_%s_DATA_CREATE", "sub"), handlerMaster.Create)
+		master.PATCH("/update/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_PATCH_%s_DATA_UPDATE", "sub"), handlerMaster.Update)
 	}
 
 	// Run server

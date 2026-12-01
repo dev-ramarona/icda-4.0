@@ -10,16 +10,29 @@ export default async function Page() {
   const verifyToken = await verifyAccessToken(accessToken);
   return (
     <main className="h-full">
-      <HeaderAsset title="Aplication list" desc="All of page you can access" />
+      <HeaderAsset
+        title={
+          verifyToken.namefull
+            ? `Welcome, ${verifyToken.namefull.split(" ")[0]}`
+            : "Welcome"
+        }
+        desc="Choose a dashboard to open"
+      />
       <div className="mx-auto max-w-6xl px-6 py-10">
+        {verifyToken.menus.length === 0 && (
+          <div className="rounded-xl bg-slate-100 p-10 text-center text-sm text-slate-500 ring ring-white">
+            You don&apos;t have access to any dashboard yet. Please contact the
+            ICDA admin to request access.
+          </div>
+        )}
         <div className="grid grid-cols-1 justify-center gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {verifyToken.screens.map((val, idx) => {
-            const Icon = AssetIconMenu[val.screenkey] ?? LayoutGrid;
+          {verifyToken.menus.map((val, idx) => {
+            const Icon = AssetIconMenu[val.icon] ?? LayoutGrid;
             return (
               <Link
                 className="flex h-48 flex-col items-start justify-between rounded-xl bg-slate-100 p-3 ring ring-white backdrop-blur-md duration-300 hover:-translate-y-1 hover:shadow-lg"
-                key={idx}
-                href={"private/" + val.screenkey}
+                key={val.key || idx}
+                href={"/private" + val.path}
               >
                 <div>
                   <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-200">

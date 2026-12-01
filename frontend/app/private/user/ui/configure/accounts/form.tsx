@@ -53,12 +53,14 @@ export default function FormAccounts({
   // Label action
   const [label, labelSet] = useState("");
   const [status, statusSet] = useState<string>("passive");
+  // Reset status ke default tiap form dibuka, supaya status dari data
+  // sebelumnya tidak terbawa saat membuat akun baru
   useEffect(() => {
     if (actionData?.createn) {
       labelSet("Create Account");
     } else labelSet("Update Account");
-    if (actionData?.status) statusSet(actionData.status);
-  });
+    statusSet(actionData?.status || "passive");
+  }, [actionData]);
 
   return (
     <AssetForm
@@ -83,7 +85,7 @@ export default function FormAccounts({
           className="h-7 w-full"
           titleHide={true}
           queryKey="username"
-          titleInput="e.g Praboro Subianto"
+          titleInput="e.g johndoe"
           typeData="text"
           queryVal={actionData?.username}
           readOnly={!actionData?.createn}
@@ -97,7 +99,11 @@ export default function FormAccounts({
           className="h-7 w-full"
           titleHide={true}
           queryKey="password"
-          titleInput="e.g Praboro Subianto"
+          titleInput={
+            actionData?.createn
+              ? "Password"
+              : "Leave empty to keep current password"
+          }
           typeData="password"
           queryVal={actionData?.password}
         >
@@ -110,7 +116,7 @@ export default function FormAccounts({
           className="h-7 w-full"
           titleHide={true}
           queryKey="namefull"
-          titleInput="e.g Praboro Subianto"
+          titleInput="e.g John Doe"
           typeData="text"
           queryVal={actionData?.namefull}
         >
@@ -123,7 +129,7 @@ export default function FormAccounts({
           className="h-7 w-full"
           titleHide={true}
           queryKey="email"
-          titleInput="e.g Praboro Subianto"
+          titleInput="e.g john.doe@company.com"
           typeData="email"
           queryVal={actionData?.email}
         >
@@ -136,7 +142,7 @@ export default function FormAccounts({
           className="h-7 w-full"
           titleHide={true}
           queryKey="role"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Select role"
           selectVal={keyRoles}
           queryVal={actionData?.role}
         >
@@ -149,7 +155,7 @@ export default function FormAccounts({
           className="h-7 w-full"
           titleHide={true}
           queryKey="status"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}
           queryVal={status}
         >

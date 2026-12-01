@@ -1,25 +1,13 @@
-import { GroupInsight, ListAgregates } from "../../handlers/flight";
-import {
-  agregatesType,
-  initialsType,
-  queryFlightType,
-} from "../../models/model";
 import Info from "./info";
 
 export default async function FetchInfo({
-  querys,
   verifyPermit,
-  initialData,
 }: {
-  querys: queryFlightType;
   verifyPermit?: boolean;
-  initialData: initialsType;
 }) {
-  // Dijalankan paralel, bukan berurutan
+  // Sebelumnya komponen ini memanggil GroupInsight + ListAgregates tetapi
+  // hasilnya tidak dipakai, sehingga query insight (berat) jalan 2x per load.
+  // Tambahkan fetch di sini kalau tabel log sudah siap dipakai.
   if (verifyPermit) return null;
-  const [resInsight, resAgregates] = await Promise.all([
-    GroupInsight(querys, initialData),
-    ListAgregates(querys),
-  ]);
-  return <Info arrayObj={resAgregates.data} />;
+  return <Info arrayObj={[]} />;
 }

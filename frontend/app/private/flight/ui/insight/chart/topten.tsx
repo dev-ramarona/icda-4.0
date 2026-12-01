@@ -1,19 +1,17 @@
-import { AssetSelect } from "@/assets/input";
-import { ArrowUpDownIcon } from "lucide-react";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   LabelList,
-  Rectangle,
   ResponsiveContainer,
   Tooltip,
+  TooltipContentProps,
   XAxis,
   YAxis,
 } from "recharts";
 import { InsightTypeTopbot, queryFlightType } from "../../../models/model";
-import { LibFormatNumber } from "@/lib/format";
 import {
   AssetLayoutScrolly,
   AssetLayoutTable,
@@ -21,7 +19,19 @@ import {
   AssetLayoutTbodyl,
   AssetLayoutThead,
 } from "@/assets/layout";
-import { LibHookMobile } from "@/lib/hook";
+import AssetSegmented from "@/assets/segmented";
+import { AssetCell } from "@/assets/cell";
+import { AssetStatus } from "@/assets/status";
+import {
+  columnLabel,
+  fmtCompact,
+  formatCell,
+  SERIES,
+  GRADIENT,
+  GRADIENT_CSS,
+} from "@/lib/kpi";
+
+type Row = InsightTypeTopbot & Record<string, number | string>;
 
 export default function TopbotChartInsight({
   querys,
@@ -32,121 +42,153 @@ export default function TopbotChartInsight({
   dataInsight: InsightTypeTopbot[];
   expanded: boolean;
 }) {
-  console.log(dataInsight);
-
-  // Select dimension
   const suffix = querys.topbot_period === "daily" ? "daily" : "monthly";
-  const val = useMemo(() => {
-    if (querys.topbot_value === "rph")
-      return { bar: `rph_${suffix}`, min: `cph_${suffix}` };
-    const prefix = querys.topbot_rank === "bottom" ? "loss" : "profit";
-    return { bar: `${prefix}_score_${suffix}` };
-  }, [querys]);
+  const isBottom = querys.topbot_rank === "bottom";
+  const isRph = querys.topbot_value === "rph";
+  const rows = dataInsight as Row[];
 
-  // use memo
-  const isMobile = LibHookMobile();
-  const dataNow = useMemo(() => {
-    if (!isMobile) return dataInsight;
-    const allowedKeys = [
-      "route",
-      val.bar,
-      `flight_${suffix}`,
-      `lf_${suffix}`,
-      `rph_${suffix}`,
-    ];
-    return dataInsight
-      .slice(-10)
-      .map((item) =>
-        Object.fromEntries(
-          Object.entries(item).filter(([key]) => allowedKeys.includes(key)),
-        ),
-      );
-  }, [isMobile, dataInsight, val]);
+  // What the bar shows
+  const bar = useMemo(() => {
+    if (isRph) return `rph_${suffix}`;
+    return `${isBottom ? "loss" : "profit"}_score_${suffix}`;
+  }, [isRph, isBottom, suffix]);
+
+  // Profit or loss amount per route in the period
+  const result = (row: Row) =>
+    Number(row[`profit_${suffix}`]) - Number(row[`loss_${suffix}`]);
+  const isLoss = (row: Row) =>
+    isRph
+      ? Number(row[`rph_${suffix}`]) < Number(row[`cph_${suffix}`])
+      : result(row) < 0;
+
+  const lossCount = rows.filter(isLoss).length;
+  const periodText =
+    suffix === "daily"
+      ? `on ${querys.insight_dot}`
+      : `in the 30 days to ${querys.insight_dot}`;
+  const tableKeys = [
+    "route",
+    `flight_${suffix}`,
+    `lf_${suffix}`,
+    `rph_${suffix}`,
+    `cph_${suffix}`,
+    `${isBottom ? "loss" : "profit"}_${suffix}`,
+    `profit_prstnc_${suffix}`,
+  ];
+
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden md:flex-row">
-      {/* Chart and input */}
       <div
         className={`flex w-full flex-col items-start justify-center ${expanded ? "h-2/3 md:h-full" : "h-full"}`}
       >
-        <div className="flex w-full flex-col items-center justify-between gap-y-3 pb-3 text-center text-slate-600 md:items-start md:text-left">
+        <div className="flex w-full flex-col items-center gap-y-2 pb-2 text-center text-slate-600 md:items-start md:text-left">
           <div>
             <div className="text-lg font-semibold">
-              {querys.topbot_rank == "bottom" ? "Bottom" : "Top"} 10 Route
+              {isBottom ? "Routes needing attention" : "Best-performing routes"}
             </div>
-            <div>
-              {querys.topbot_period == "daily"
-                ? "Daily Rev/hr " + querys.insight_dot
-                : "Monthly Score " + querys.insight_dot + " To (-30) day"}
+            <div className="text-xs text-slate-500">
+              {isRph
+                ? `Ranked by revenue per flight hour ${periodText}`
+                : isBottom
+                  ? `Ranked by loss score ${periodText}: loss amount x share of loss-making flights`
+                  : `Ranked by profit score ${periodText}: profit amount x share of profitable flights`}
+              {rows.length > 0 &&
+                ` · ${lossCount} of ${rows.length} below cost`}
             </div>
           </div>
-          <div className="flex w-full flex-wrap justify-center md:justify-start">
-            <AssetSelect
-              className="h-9 w-25 max-w-1/2 p-1"
-              queryKey="topbot_period"
-              titleInput="Daily or 30 Day"
-              selectVal={["daily", "monthly"]}
-              queryVal={querys.topbot_period}
-              needQuery={true}
-            >
-              <ArrowUpDownIcon className="text-slate-400" />
-            </AssetSelect>
-            <AssetSelect
-              className="h-9 w-25 max-w-1/2 p-1"
-              queryKey="topbot_value"
-              titleInput="RPH or Score"
-              selectVal={["rph", "score"]}
-              queryVal={querys.topbot_value}
-              needQuery={true}
-            >
-              <ArrowUpDownIcon className="text-slate-400" />
-            </AssetSelect>
-            <AssetSelect
-              className="h-9 w-25 max-w-1/2 p-1"
+          <div className="flex flex-wrap justify-center gap-1.5 md:justify-start">
+            <AssetSegmented
               queryKey="topbot_rank"
-              titleInput="Top or Bottom"
-              selectVal={["top", "bottom"]}
-              queryVal={querys.topbot_rank}
-              needQuery={true}
-            >
-              <ArrowUpDownIcon className="text-slate-400" />
-            </AssetSelect>
+              value={isBottom ? "bottom" : "top"}
+              ariaLabel="Rank"
+              options={[
+                { value: "top", label: "Best" },
+                { value: "bottom", label: "Worst" },
+              ]}
+            />
+            <AssetSegmented
+              queryKey="topbot_period"
+              value={suffix}
+              ariaLabel="Period"
+              options={[
+                { value: "daily", label: "Day" },
+                { value: "monthly", label: "30 days" },
+              ]}
+            />
+            <AssetSegmented
+              queryKey="topbot_value"
+              value={isRph ? "rph" : "score"}
+              ariaLabel="Measure"
+              options={[
+                { value: "score", label: "Score" },
+                { value: "rph", label: "Revenue / hr" },
+              ]}
+            />
           </div>
         </div>
-        <div className="h-full w-full">
-          <Chartx data={dataNow} val={val} />
-        </div>
+
+        {rows.length === 0 ? (
+          <div className="flex h-full w-full items-center justify-center text-slate-500">
+            No routes match this view.
+          </div>
+        ) : (
+          <>
+            <div className="flex gap-3 pb-1 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm"
+                  style={{ background: GRADIENT_CSS.high }}
+                />
+                Revenue covers cost
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm"
+                  style={{ background: GRADIENT_CSS.low }}
+                />
+                Below cost
+              </span>
+            </div>
+            <div className="h-full min-h-0 w-full">
+              <Chartx data={rows} bar={bar} isLoss={isLoss} />
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Table */}
+      {/* Table view */}
       <div
         className={`${expanded ? "h-1/3 w-full opacity-100 md:h-full md:w-1/2 md:p-3" : "h-0 w-0 opacity-0"} duration-300`}
       >
         <AssetLayoutScrolly className="h-full w-full p-3">
           <AssetLayoutTable>
-            <AssetLayoutThead object={dataNow[0]} stickyl={"active"} />
+            <AssetLayoutThead
+              object={Object.fromEntries(
+                [...tableKeys, "result"].map((k) => [k, ""]),
+              )}
+              stickyl={"active"}
+            />
             <tbody>
-              {dataNow.map((row, key) => (
-                <tr key={key}>
-                  {Object.entries(row || {}).map(([key, col], idx) =>
+              {rows.map((row) => (
+                <tr key={row.route}>
+                  {tableKeys.map((key, idx) =>
                     idx == 0 ? (
-                      <AssetLayoutTbodyl key={key}>{col}</AssetLayoutTbodyl>
+                      <AssetLayoutTbodyl key={key}>
+                        {row.route}
+                      </AssetLayoutTbodyl>
                     ) : (
                       <AssetLayoutTbodym key={key}>
-                        {[
-                          "lf_daily",
-                          "lf_monthly",
-                          "profit_prstnc_daily",
-                          "loss_prstnc_daily",
-                          "profit_prstnc_monthly",
-                          "loss_prstnc_monthly",
-                        ].includes(key)
-                          ? col + "%"
-                          : typeof col == "number"
-                            ? LibFormatNumber(col)
-                            : col}
+                        <AssetCell name={key} value={row[key]} />
                       </AssetLayoutTbodym>
                     ),
                   )}
+                  <AssetLayoutTbodym>
+                    <AssetStatus
+                      status={isLoss(row) ? "critical" : "good"}
+                      label={isLoss(row) ? "Loss" : "Profit"}
+                      size="xs"
+                    />
+                  </AssetLayoutTbodym>
                 </tr>
               ))}
             </tbody>
@@ -157,68 +199,99 @@ export default function TopbotChartInsight({
   );
 }
 
-// Chart
-const Chartx = memo(function Chartx({ data, val }: { data: any[]; val: any }) {
-  const COLOR_REVH_START = "#005f78";
-  const COLOR_REVH_END = "#00b8db";
-  const COLOR_REVL_START = "#ef4444";
-  const COLOR_REVL_END = "#ffd230";
-  const [animate, animateSet] = useState(true);
-  useEffect(() => animateSet(true), [data]);
+function RouteTooltip({ active, payload }: TooltipContentProps) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0].payload as Row;
+  const suffix = String(payload[0].dataKey).endsWith("_daily")
+    ? "daily"
+    : "monthly";
+  const keys = [
+    String(payload[0].dataKey),
+    `flight_${suffix}`,
+    `lf_${suffix}`,
+    `rph_${suffix}`,
+    `cph_${suffix}`,
+  ];
+  return (
+    <div className="rounded-lg bg-white px-3 py-2 text-xs shadow-lg ring-1 ring-slate-200">
+      <div className="pb-1 font-semibold text-slate-800">{row.route}</div>
+      {keys.map((k, i) => (
+        <div
+          key={k}
+          className={`flex justify-between gap-4 ${i === 0 ? "pb-1" : ""}`}
+        >
+          <span className="text-slate-500">{columnLabel(k)}</span>
+          <span className="font-semibold text-slate-800 tabular-nums">
+            {formatCell(k, row[k])}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Horizontal ranked bars, one color, red = below cost
+const Chartx = memo(function Chartx({
+  data,
+  bar,
+  isLoss,
+}: {
+  data: Row[];
+  bar: string;
+  isLoss: (row: Row) => boolean;
+}) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart responsive data={data} layout="vertical" barGap={0}>
+      <BarChart
+        data={data}
+        layout="vertical"
+        margin={{ top: 0, right: 48, bottom: 0, left: 0 }}
+      >
+        {/* Gradasi asli chart (horizontal) */}
         <defs>
-          <linearGradient id="toptenbg" x1="1" y1="0" x2="0" y2="0">
-            <stop offset="50%" stopColor={COLOR_REVH_START} />
-            <stop offset="100%" stopColor={COLOR_REVH_END} />
+          <linearGradient id="toptenh" x1="1" y1="0" x2="0" y2="0">
+            <stop offset="50%" stopColor={GRADIENT.highStart} />
+            <stop offset="100%" stopColor={GRADIENT.highEnd} />
           </linearGradient>
-          <linearGradient id="bottenbg" x1="1" y1="0" x2="0" y2="0">
-            <stop offset="50%" stopColor={COLOR_REVH_END} />
-            <stop offset="100%" stopColor={COLOR_REVH_START} />
+          <linearGradient id="toptenl" x1="1" y1="0" x2="0" y2="0">
+            <stop offset="50%" stopColor={GRADIENT.lowStart} />
+            <stop offset="100%" stopColor={GRADIENT.lowEnd} />
           </linearGradient>
         </defs>
-
-        <CartesianGrid
-          stroke="#cad5e2"
-          strokeDasharray="3 3"
-          horizontal={false}
-        />
+        <CartesianGrid stroke={SERIES.grid} horizontal={false} />
         <YAxis
-          fontSize={10}
-          interval={0}
           type="category"
           dataKey="route"
+          interval={0}
           width="auto"
+          tickLine={false}
           axisLine={false}
+          tick={{ fill: "#52514e", fontSize: 10, fontWeight: 600 }}
         />
         <XAxis
           type="number"
+          tickLine={false}
           axisLine={false}
-          tickFormatter={(v) => LibFormatNumber(v)}
+          tick={{ fill: SERIES.axis, fontSize: 10 }}
+          tickFormatter={(v) => fmtCompact(Number(v), 0)}
         />
-        <Tooltip formatter={(value) => LibFormatNumber(Number(value), 2)} />
-        <Bar
-          dataKey={val.bar}
-          fill="url(#toptenbg)"
-          radius={[0, 7, 7, 0]}
-          shape={(props) => (
-            <Rectangle
-              {...props}
-              fill={
-                props.payload[val.bar] < (props.payload[val.min] ?? 0)
-                  ? "url(#tbucketl)"
-                  : "url(#tbucketh)"
-              }
+        <Tooltip
+          content={RouteTooltip}
+          cursor={{ fill: "rgba(11,11,11,0.05)" }}
+        />
+        <Bar dataKey={bar} radius={[0, 4, 4, 0]} isAnimationActive={false}>
+          {data.map((row) => (
+            <Cell
+              key={row.route}
+              fill={isLoss(row) ? "url(#toptenl)" : "url(#toptenh)"}
             />
-          )}
-          isAnimationActive={animate}
-          onAnimationEnd={() => animateSet(false)}
-        >
+          ))}
           <LabelList
-            dataKey={val.bar}
-            fill="#fff"
-            formatter={(d) => LibFormatNumber(Number(d), 2)}
+            dataKey={bar}
+            position="right"
+            fill="#52514e"
+            fontSize={10}
+            formatter={(d) => fmtCompact(Number(d))}
           />
         </Bar>
       </BarChart>

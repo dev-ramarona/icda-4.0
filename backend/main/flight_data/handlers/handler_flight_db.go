@@ -12,28 +12,38 @@ import (
 // Get Initial
 func GetInitial(find bson.M, sort bson.D, page, limit int) (
 	modelPublic.PublicPagedata[modelFlight.FlightInitials], error) {
-	pipeline := mongo.Pipeline{{{Key: "$match", Value: find}}}
+	// Cukup 3 field yang hanya ganti nama, jadi kalau filter role bisa
+	// diterjemahkan, grouping langsung di field lama tanpa proyeksi.
+	airline, region, date := "$airline_operating", "$region", "$date_operating"
+	pre, post := legacyMatch(find)
+	var pipeline mongo.Pipeline
+	if len(post) == 0 {
+		pipeline = mongo.Pipeline{{{Key: "$match", Value: pre}}}
+		airline, region, date = "$airlfl", "$provnc", "$datefl"
+	} else {
+		pipeline = flightSource(find, nil)
+	}
 	pipeline = append(pipeline, bson.D{{Key: "$facet", Value: bson.M{
 		"airlines": bson.A{
-			bson.M{"$group": bson.M{"_id": "$airline_operating"}},
+			bson.M{"$group": bson.M{"_id": airline}},
 			bson.M{"$sort": bson.M{"_id": 1}}},
 		"regions": bson.A{
-			bson.M{"$group": bson.M{"_id": "$region"}},
+			bson.M{"$group": bson.M{"_id": region}},
 			bson.M{"$sort": bson.M{"_id": 1}}},
 		"dates": bson.A{
-			bson.M{"$group": bson.M{"_id": "$date_operating"}},
+			bson.M{"$group": bson.M{"_id": date}},
 			bson.M{"$sort": bson.M{"_id": 1}}},
 	}}})
 	if len(sort) > 0 {
 		pipeline = append(pipeline, bson.D{{Key: "$sort", Value: sort}})
 	}
-	return handlerPublic.GetPagedata[modelFlight.FlightInitials]("flight_agregate", pipeline, page, limit)
+	return handlerPublic.GetPagedata[modelFlight.FlightInitials](flightCollection, pipeline, page, limit)
 }
 
 // Get Insight
 func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) (
 	modelPublic.PublicPagedata[modelFlight.FlightInsight], error) {
-	pipeline := mongo.Pipeline{{{Key: "$match", Value: findGeneral}}}
+	pipeline := flightSource(findGeneral, nil)
 	pipeline = append(pipeline, bson.D{{Key: "$facet", Value: bson.M{
 
 		// Trend rev per hour
@@ -124,8 +134,10 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$total_revenue", 0}}}}}},
 				{Key: "cargo_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$cargo_revenue", 0}}}}}},
+				// cost harian dihitung sama dengan cost bulanan (cost_perhour * flight_hour)
 				{Key: "cost_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
-					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$total_cost", 0}}}}}},
+					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], bson.D{
+						{Key: "$multiply", Value: bson.A{"$cost_perhour", "$flight_hour"}}}, 0}}}}}},
 				{Key: "profit_flight_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{bson.D{{Key: "$and", Value: bson.A{
 						findSpesific["find_last_date"],
@@ -199,8 +211,8 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 				{Key: "loss_score_daily", Value: bson.D{{Key: "$multiply", Value: bson.A{"$loss_daily", "$loss_prstnc_daily"}}}},
 			}},
 
-			// filter sort limit data
-			// findSpesific["find_topbot"],
+			// filter sort limit data (rute yang tidak terbang di periode tsb. dibuang)
+			findSpesific["find_topbot"],
 			findSpesific["sort_topbot"],
 			bson.M{"$limit": 10},
 			bson.M{"$project": bson.M{"_id": 0}},
@@ -236,6 +248,9 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$total_passenger", 0}}}}}},
 				{Key: "flh_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$flight_hour", 0}}}}}},
+				// rev_daily sebelumnya tidak ada, sehingga rph/rpp/profit harian selalu null
+				{Key: "rev_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
+					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$total_revenue", 0}}}}}},
 				{Key: "cargo_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$cargo_revenue", 0}}}}}},
 				{Key: "cost_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
@@ -301,15 +316,16 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 	if len(sort) > 0 {
 		pipeline = append(pipeline, bson.D{{Key: "$sort", Value: sort}})
 	}
-	return handlerPublic.GetPagedata[modelFlight.FlightInsight]("flight_agregate", pipeline, page, limit, "xxx")
+	return handlerPublic.GetPagedata[modelFlight.FlightInsight](flightCollection, pipeline, page, limit)
 }
 
 // Get Agregate
 func GetAgregates(find bson.M, sort bson.D, page, limit int) (
 	modelPublic.PublicPagedata[modelFlight.FlightAgregates], error) {
-	pipeline := mongo.Pipeline{{{Key: "$match", Value: find}}}
-	if len(sort) > 0 {
-		pipeline = append(pipeline, bson.D{{Key: "$sort", Value: sort}})
+	// Proyeksi field lama hanya untuk 1 halaman kalau memungkinkan
+	base, shape, pageFirst := flightStages(find, sort)
+	if pageFirst {
+		return handlerPublic.GetPagedataThen[modelFlight.FlightAgregates](flightCollection, base, shape, page, limit)
 	}
-	return handlerPublic.GetPagedata[modelFlight.FlightAgregates]("flight_agregate", pipeline, page, limit)
+	return handlerPublic.GetPagedata[modelFlight.FlightAgregates](flightCollection, append(base, shape...), page, limit)
 }

@@ -6,3 +6,7 @@
 
 # env files (can opt-in for committing if needed)
 .env*
+# Data user hasil migrasi (berisi email & hash password)
+docs/userdump/
+docs/import/
+docs/DATABASE_HANDOVER.md

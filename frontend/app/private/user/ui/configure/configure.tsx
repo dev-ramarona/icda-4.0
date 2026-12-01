@@ -12,6 +12,7 @@ import FormAccounts from "./accounts/form";
 import {
   accountsType,
   formatsType,
+  menusType,
   permitsType,
   queryUserType,
   rolesType,
@@ -35,6 +36,11 @@ export default function Configure({
   keyRoles,
   keyFormats,
   keyPermits,
+  menus,
+  tabs,
+  canCreate,
+  canUpdate,
+  countAccounts,
   querys,
 }: {
   dataAccounts: accountsType[];
@@ -48,6 +54,11 @@ export default function Configure({
   keyRoles: string[];
   keyFormats: string[];
   keyPermits: string[];
+  menus: menusType[];
+  tabs: string[];
+  canCreate: boolean;
+  canUpdate: boolean;
+  countAccounts: number;
   querys: queryUserType;
 }) {
   const [accountData, accountSet] = useState<accountsType>();
@@ -56,8 +67,8 @@ export default function Configure({
   const [permitData, permitSet] = useState<permitsType>();
 
   return (
-    <AssetLayoutGrid label="Account configuration">
-      <SwitchConfigure config={querys.config} />
+    <AssetLayoutGrid label="User & access management">
+      <SwitchConfigure config={querys.config} tabs={tabs} />
 
       {/* Form edit or create user */}
       {querys.config === "roles" ? (
@@ -68,9 +79,17 @@ export default function Configure({
           permitKeys={keyPermits}
         />
       ) : querys.config === "formats" ? (
-        <FormFormats actionSet={formatSet} actionData={formatData} />
+        <FormFormats
+          actionSet={formatSet}
+          actionData={formatData}
+          menus={menus}
+        />
       ) : querys.config === "permits" ? (
-        <FormPermits actionSet={permitSet} actionData={permitData} />
+        <FormPermits
+          actionSet={permitSet}
+          actionData={permitData}
+          menus={menus}
+        />
       ) : (
         <FormAccounts
           actionSet={accountSet}
@@ -80,7 +99,12 @@ export default function Configure({
       )}
 
       {/* Summary card */}
-      <CardConfigure />
+      <CardConfigure
+        accounts={countAccounts}
+        roles={keyRoles.length}
+        formats={keyFormats.length}
+        permits={keyPermits.length}
+      />
 
       {/* Search */}
       {querys.config === "roles" ? (
@@ -88,24 +112,28 @@ export default function Configure({
           config={"roles"}
           roleSet={roleSet}
           searchVal={querys.search}
+          canCreate={canCreate}
         />
       ) : querys.config === "formats" ? (
         <SearchConfigure
           config={"formats"}
           formatSet={formatSet}
           searchVal={querys.search}
+          canCreate={canCreate}
         />
       ) : querys.config === "permits" ? (
         <SearchConfigure
           config={"permits"}
           permitSet={permitSet}
           searchVal={querys.search}
+          canCreate={canCreate}
         />
       ) : (
         <SearchConfigure
           config={"accounts"}
           accountSet={accountSet}
           searchVal={querys.search}
+          canCreate={canCreate}
         />
       )}
 
@@ -119,7 +147,10 @@ export default function Configure({
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.2 }}
           >
-            <TableRoles arrayObj={dataRoles} actionSet={roleSet} />
+            <TableRoles
+              arrayObj={dataRoles}
+              actionSet={canUpdate ? roleSet : undefined}
+            />
           </motion.div>
         ) : querys.config === "formats" ? (
           <motion.div
@@ -129,7 +160,10 @@ export default function Configure({
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.2 }}
           >
-            <TableFormats arrayObj={dataFormats} actionSet={formatSet} />
+            <TableFormats
+              arrayObj={dataFormats}
+              actionSet={canUpdate ? formatSet : undefined}
+            />
           </motion.div>
         ) : querys.config === "permits" ? (
           <motion.div
@@ -139,7 +173,10 @@ export default function Configure({
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.2 }}
           >
-            <TablePermits arrayObj={dataPermits} actionSet={permitSet} />
+            <TablePermits
+              arrayObj={dataPermits}
+              actionSet={canUpdate ? permitSet : undefined}
+            />
           </motion.div>
         ) : (
           <motion.div
@@ -149,7 +186,10 @@ export default function Configure({
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.2 }}
           >
-            <TableAccounts arrayObj={dataAccounts} actionSet={accountSet} />
+            <TableAccounts
+              arrayObj={dataAccounts}
+              actionSet={canUpdate ? accountSet : undefined}
+            />
           </motion.div>
         )}
       </AnimatePresence>

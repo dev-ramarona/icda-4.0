@@ -1,7 +1,7 @@
 import { jwtVerify } from "jose";
 import { backendFetch } from "./lib/backend";
 import { NextRequest, NextResponse } from "next/server";
-import { TokenPair } from "./lib/session";
+import type { TokenPair } from "./lib/session";
 
 // Function async validation token
 async function checkAccessToken(token: string | undefined) {

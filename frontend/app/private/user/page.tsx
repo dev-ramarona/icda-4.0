@@ -11,15 +11,15 @@ export default async function Page(props: {
   const accessToken = await getAccessToken();
   const verifyToken = await verifyAccessToken(accessToken);
   const querys = await props.searchParams;
-  const verifyPermit = !verifyToken.permitkey.includes(
-    "PMT_USER_GET_INFO_VIEW",
-  );
   const userInfo = await ListInfo();
 
   return (
     <main className="min-h-fit">
-      <AssetHeader title="USER" desc="User and Role Configuration Access" />
-      <FetchConfigure querys={querys} verifyPermit={verifyPermit} />
+      <AssetHeader
+        title="Users & access"
+        desc="Manage accounts, roles, data formats and permissions"
+      />
+      <FetchConfigure querys={querys} permitkey={verifyToken.permitkey} />
       <Access userInfo={userInfo} />
     </main>
   );

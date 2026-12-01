@@ -1,19 +1,18 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import {
   Bar,
-  BarChart,
   CartesianGrid,
-  LabelList,
-  Legend,
+  Cell,
   Line,
-  Rectangle,
+  ComposedChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
+  TooltipContentProps,
 } from "recharts";
 import { InsightTypeTrend, queryFlightType } from "../../../models/model";
-import { LibFormatNumber } from "@/lib/format";
 import {
   AssetLayoutScrolly,
   AssetLayoutTable,
@@ -22,9 +21,58 @@ import {
   AssetLayoutThead,
 } from "@/assets/layout";
 import { LibHookMobile } from "@/lib/hook";
-import { LibChartDomain } from "@/lib/chart";
-import { AssetSelect } from "@/assets/input";
-import { ArrowUpDownIcon } from "lucide-react";
+import { HandleQueryReplace } from "@/lib/query";
+import { AssetCell } from "@/assets/cell";
+import {
+  columnLabel,
+  fmtCompact,
+  formatCell,
+  KPI_TARGET,
+  SERIES,
+  GRADIENT,
+  GRADIENT_CSS,
+  STATUS_COLOR,
+} from "@/lib/kpi";
+
+// Metric options, written as the question management asks
+type Metric = "rph" | "profit" | "rev" | "cargo";
+const METRICS: Record<
+  Metric,
+  {
+    label: string;
+    title: string;
+    bar: keyof InsightTypeTrend;
+    compare?: keyof InsightTypeTrend;
+    sub: keyof InsightTypeTrend;
+  }
+> = {
+  rph: {
+    label: "Revenue vs cost / hr",
+    title: "Are we earning more per flight hour than it costs?",
+    bar: "rph",
+    compare: "cph",
+    sub: "lf",
+  },
+  profit: {
+    label: "Daily profit",
+    title: "Daily profit and loss",
+    bar: "profit",
+    sub: "lf",
+  },
+  rev: {
+    label: "Revenue vs cost",
+    title: "Total revenue against total operating cost",
+    bar: "rev",
+    compare: "cost",
+    sub: "flight",
+  },
+  cargo: {
+    label: "Cargo",
+    title: "Cargo revenue per day",
+    bar: "cargo",
+    sub: "flight",
+  },
+};
 
 export default function TrendChartInsight({
   querys,
@@ -35,94 +83,117 @@ export default function TrendChartInsight({
   dataInsight: InsightTypeTrend[];
   expanded: boolean;
 }) {
-  // Select dimension
-  const val = useMemo(() => {
-    if (querys.trend_metric === "profit") {
-      return { bar: "profit", linea: "", lineb: "lf" };
-    } else if (querys.trend_metric === "rev") {
-      return { bar: "rev", linea: "cost", lineb: "flight" };
-    } else if (querys.trend_metric === "cargo")
-      return { bar: "cargo", lineb: "flight" };
-    return { bar: "rph", linea: "cph", lineb: "lf" };
-  }, [querys]);
+  const metric: Metric =
+    (querys.trend_metric as Metric) in METRICS
+      ? (querys.trend_metric as Metric)
+      : "rph";
+  const cfg = METRICS[metric];
+  const [queryReplace] = HandleQueryReplace();
 
-  // use memo
+  // Mobile shows the last 10 days only
   const isMobile = LibHookMobile();
-  const dataNow = useMemo(() => {
-    if (!isMobile) return dataInsight;
-    const allowedKeys = ["dot", "lf", val.bar, val.linea, val.lineb];
-    return dataInsight
-      .slice(-10)
-      .map((item) =>
-        Object.fromEntries(
-          Object.entries(item).filter(([key]) => allowedKeys.includes(key)),
-        ),
-      );
-  }, [isMobile, dataInsight, val]);
+  const dataNow = useMemo(
+    () => (isMobile ? dataInsight.slice(-10) : dataInsight),
+    [isMobile, dataInsight],
+  );
+
+  // Days below cost / in loss (for the subtitle)
+  const badDays = dataNow.filter((d) =>
+    cfg.compare
+      ? Number(d[cfg.bar]) < Number(d[cfg.compare])
+      : metric === "profit" && d.profit < 0,
+  ).length;
+
+  // Table columns: date first, then the metric, comparison, and context
+  const tableKeys = [
+    "dot",
+    cfg.bar,
+    ...(cfg.compare ? [cfg.compare] : []),
+    "profit",
+    "lf",
+    "flight",
+    "profit_prstnc",
+  ].filter((k, i, a) => a.indexOf(k) === i) as (keyof InsightTypeTrend)[];
+  const tableHead = Object.fromEntries(tableKeys.map((k) => [k, ""]));
+
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden md:flex-row">
       {/* Chart and input */}
       <div
         className={`flex w-full flex-col items-start justify-center ${expanded ? "h-2/3 md:h-full" : "h-full"}`}
       >
-        <div className="flex w-full flex-col items-center justify-between gap-y-3 pb-3 text-center text-slate-600 md:items-start md:text-left">
+        <div className="flex w-full flex-col items-center justify-between gap-y-2 pb-2 text-center text-slate-600 md:items-start md:text-left">
           <div>
-            <div className="text-lg font-semibold">
-              {querys.trend_metric == "profit"
-                ? "Trend Profit"
-                : querys.trend_metric == "rev"
-                  ? "Trend Revenue VS Cost VS Flight"
-                  : "Trend Revenue/Hour VS LF VS Cost/hour"}
-            </div>
-            <div>
-              From {querys.insight_dot} to previous {dataNow.length - 1} day
+            <div className="text-lg font-semibold">{cfg.title}</div>
+            <div className="text-xs text-slate-500">
+              Last {dataNow.length} days up to {querys.insight_dot}
+              {(cfg.compare || metric === "profit") &&
+                ` · ${badDays} day${badDays === 1 ? "" : "s"} ${
+                  metric === "profit" ? "in loss" : "below cost"
+                }`}
             </div>
           </div>
-          <div className="flex gap-3">
-            <AssetSelect
-              className="h-8 w-25"
-              queryKey="trend_metric"
-              titleInput="Metric"
-              selectVal={["profit", "rev", "rph", "cargo"]}
-              queryVal={querys.trend_metric}
-              needQuery={true}
-            >
-              <ArrowUpDownIcon className="text-slate-400" />
-            </AssetSelect>
+
+          {/* Metric switch: labelled buttons instead of raw codes */}
+          <div
+            className="flex flex-wrap justify-center gap-1 rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
+            role="tablist"
+            aria-label="Trend metric"
+          >
+            {(Object.keys(METRICS) as Metric[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={key === metric}
+                onClick={() => queryReplace({ trend_metric: key })}
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold duration-200 ${
+                  key === metric
+                    ? "bg-sky-800 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {METRICS[key].label}
+              </button>
+            ))}
           </div>
         </div>
-        <div className="h-full w-full">
-          <Chartx data={dataNow} val={val} />
+
+        {/* Legend (always present for 2+ series) */}
+        <ChartLegend metric={metric} />
+
+        <div className="h-full min-h-0 w-full">
+          <MainChart data={dataNow} metric={metric} />
         </div>
       </div>
 
-      {/* Table */}
+      {/* Table view */}
       <div
-        className={`${expanded ? "h-1/3 w-full opacity-100 md:h-full md:w-1/2 md:p-3" : "h-0 w-0 opacity-0"} duration-300`}
+        className={`${expanded ? "h-1/3 w-full opacity-100 md:h-full md:w-5/12 md:p-3" : "h-0 w-0 opacity-0"} duration-300`}
       >
         <AssetLayoutScrolly className="h-full w-full p-3">
           <AssetLayoutTable>
-            <AssetLayoutThead object={dataNow[0]} stickyl={"active"} />
+            <AssetLayoutThead object={tableHead} stickyl={"active"} />
             <tbody>
-              {dataNow.map((row, key) => (
-                <tr key={key}>
-                  {Object.entries(row || {}).map(([key, col], idx) =>
+              {[...dataNow].reverse().map((row) => (
+                <tr key={row.date}>
+                  {tableKeys.map((key, idx) =>
                     idx == 0 ? (
-                      <AssetLayoutTbodyl key={key}>{col}</AssetLayoutTbodyl>
+                      <AssetLayoutTbodyl key={key}>
+                        {row.dot}
+                        <span className="text-slate-400">{row.day}</span>
+                      </AssetLayoutTbodyl>
                     ) : (
                       <AssetLayoutTbodym key={key}>
-                        {[
-                          "lf_daily",
-                          "lf_monthly",
-                          "profit_prstnc_daily",
-                          "loss_prstnc_daily",
-                          "profit_prstnc_monthly",
-                          "loss_prstnc_monthly",
-                        ].includes(key)
-                          ? col + "%"
-                          : typeof col == "number"
-                            ? LibFormatNumber(col)
-                            : col}
+                        <span
+                          className={
+                            key === "profit" && row.profit < 0
+                              ? "font-semibold text-[#d03b3b]"
+                              : ""
+                          }
+                        >
+                          <AssetCell name={key} value={row[key]} />
+                        </span>
                       </AssetLayoutTbodym>
                     ),
                   )}
@@ -136,293 +207,259 @@ export default function TrendChartInsight({
   );
 }
 
-// Chart
-const Chartx = memo(function Chartx({ data, val }: { data: any[]; val: any }) {
-  const COLOR_REVH_START = "#005f78";
-  const COLOR_REVH_END = "#00b8db";
-  const COLOR_REVL_START = "#ef4444";
-  const COLOR_REVL_END = "#ffd230";
-  const [animate, setAnimate] = useState(true);
-  useEffect(() => setAnimate(true), [data]);
+// Legend: identity is never color alone (swatch + text)
+function ChartLegend({ metric }: { metric: Metric }) {
+  const cfg = METRICS[metric];
+  const items: {
+    swatch: string;
+    label: string;
+    kind: "bar" | "dashed" | "line";
+  }[] = [];
+  if (metric === "profit") {
+    items.push({ swatch: GRADIENT_CSS.high, label: "Profit", kind: "bar" });
+    items.push({ swatch: GRADIENT_CSS.low, label: "Loss", kind: "bar" });
+  } else if (cfg.compare) {
+    items.push({
+      swatch: GRADIENT_CSS.high,
+      label: `${columnLabel(cfg.bar)} (above cost)`,
+      kind: "bar",
+    });
+    items.push({ swatch: GRADIENT_CSS.low, label: "Below cost", kind: "bar" });
+    items.push({
+      swatch: GRADIENT.cost,
+      label: columnLabel(cfg.compare),
+      kind: "dashed",
+    });
+  } else {
+    items.push({
+      swatch: GRADIENT_CSS.high,
+      label: columnLabel(cfg.bar),
+      kind: "bar",
+    });
+  }
+  // LF / flights line on the right axis
+  items.push({
+    swatch: GRADIENT_CSS.lf,
+    label: `${columnLabel(cfg.sub)} (right axis)`,
+    kind: "line",
+  });
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1 pb-1 text-xs text-slate-600">
+      {items.map((item) => (
+        <span key={item.label} className="inline-flex items-center gap-1.5">
+          {item.kind === "dashed" ? (
+            <svg width="16" height="8" aria-hidden="true">
+              <line
+                x1="0"
+                y1="4"
+                x2="16"
+                y2="4"
+                stroke={item.swatch}
+                strokeWidth={2}
+                strokeDasharray="4 2"
+              />
+            </svg>
+          ) : item.kind === "line" ? (
+            <span
+              className="h-1 w-4 rounded-full"
+              style={{ background: item.swatch }}
+            />
+          ) : (
+            <span
+              className="h-2.5 w-2.5 rounded-sm"
+              style={{ background: item.swatch }}
+            />
+          )}
+          {item.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// Tooltip with labels and units
+function TrendTooltip({ active, payload }: TooltipContentProps) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0].payload as InsightTypeTrend;
+  return (
+    <div className="rounded-lg bg-white px-3 py-2 text-xs shadow-lg ring-1 ring-slate-200">
+      <div className="pb-1 font-semibold text-slate-800">
+        {row.dot} · {row.day}
+      </div>
+      {payload.map((p) => (
+        <div key={String(p.dataKey)} className="flex justify-between gap-4">
+          <span className="text-slate-500">
+            {columnLabel(String(p.dataKey))}
+          </span>
+          <span className="font-semibold text-slate-800 tabular-nums">
+            {formatCell(String(p.dataKey), p.value)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Axis range around the data (not from 0) so day-to-day movement is visible
+function paddedDomain(
+  values: number[],
+  bounds?: [number, number],
+): [number, number] {
+  const valid = values.filter((v) => Number.isFinite(v));
+  if (valid.length === 0) return bounds ?? [0, 1];
+  let min = Math.min(...valid);
+  let max = Math.max(...valid);
+  const pad = max === min ? Math.abs(max) * 0.05 || 1 : (max - min) * 0.15;
+  min -= pad;
+  max += pad;
+  if (bounds) {
+    min = Math.max(min, bounds[0]);
+    max = Math.min(max, bounds[1]);
+  }
+  return [min, max];
+}
+
+// Combined chart: money on the left axis, LF % / flights on the right axis,
+// so revenue and traffic can be read together (naik-turun bersamaan)
+const MainChart = memo(function MainChart({
+  data,
+  metric,
+}: {
+  data: InsightTypeTrend[];
+  metric: Metric;
+}) {
+  const cfg = METRICS[metric];
+  const isLf = cfg.sub === "lf";
+  const barColor = (row: InsightTypeTrend) => {
+    if (metric === "profit")
+      return row.profit < 0 ? "url(#trendLow)" : "url(#trendHigh)";
+    if (cfg.compare && Number(row[cfg.bar]) < Number(row[cfg.compare]))
+      return "url(#trendLow)";
+    return "url(#trendHigh)";
+  };
+  const leftDomain = paddedDomain(
+    data.flatMap((row) => [
+      Number(row[cfg.bar]),
+      ...(cfg.compare ? [Number(row[cfg.compare])] : []),
+    ]),
+  );
+  const rightDomain = paddedDomain(
+    data.map((row) => Number(row[cfg.sub])),
+    isLf ? [0, 100] : [0, Infinity],
+  );
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+      <ComposedChart
+        data={data}
+        margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+        barCategoryGap="20%"
+      >
+        {/* Gradasi asli chart */}
         <defs>
-          <linearGradient id="revHight" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="50%" stopColor={COLOR_REVH_START} />
-            <stop offset="100%" stopColor={COLOR_REVH_END} />
+          <linearGradient id="trendHigh" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="50%" stopColor={GRADIENT.highStart} />
+            <stop offset="100%" stopColor={GRADIENT.highEnd} />
           </linearGradient>
-          <linearGradient id="revLow" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="30%" stopColor={COLOR_REVL_START} />
-            <stop offset="100%" stopColor={COLOR_REVL_END} />
+          <linearGradient id="trendLow" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="30%" stopColor={GRADIENT.lowStart} />
+            <stop offset="100%" stopColor={GRADIENT.lowEnd} />
           </linearGradient>
-          <linearGradient id="loadFactor" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="30%" stopColor={COLOR_REVL_END} />
-            <stop offset="100%" stopColor={COLOR_REVH_END} />
+          <linearGradient
+            id="trendLf"
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="100%"
+          >
+            <stop offset="30%" stopColor={GRADIENT.lowEnd} />
+            <stop offset="100%" stopColor={GRADIENT.highEnd} />
           </linearGradient>
         </defs>
-
-        <CartesianGrid
-          stroke="#cad5e2"
-          strokeDasharray="3 3"
-          vertical={false}
-        />
-        <XAxis dataKey="dot" axisLine={false} />
-        <YAxis
-          yAxisId="left"
-          orientation="left"
-          width="auto"
+        <CartesianGrid stroke={SERIES.grid} vertical={false} />
+        <XAxis
+          dataKey="dot"
           tickLine={false}
           axisLine={false}
-          domain={LibChartDomain(
-            data.map((item) => item[val.linea]),
-            0,
-          )}
-          tickFormatter={(value) => LibFormatNumber(value, 0)}
+          tick={{ fill: SERIES.axis, fontSize: 10 }}
+          minTickGap={16}
+        />
+        <YAxis
+          yAxisId="left"
+          width={56}
+          domain={leftDomain}
+          allowDataOverflow
+          tickLine={false}
+          axisLine={false}
+          tick={{ fill: SERIES.axis, fontSize: 10 }}
+          tickFormatter={(v) => fmtCompact(Number(v), 0)}
         />
         <YAxis
           yAxisId="right"
           orientation="right"
-          width="auto"
+          width={44}
+          domain={rightDomain}
+          allowDataOverflow
           tickLine={false}
           axisLine={false}
-          domain={LibChartDomain(data.map((item) => item[val.lineb]))}
+          tick={{ fill: SERIES.axis, fontSize: 10 }}
+          tickFormatter={(v) =>
+            isLf ? `${Math.round(Number(v))}%` : fmtCompact(Number(v), 0)
+          }
         />
-        <Tooltip formatter={(value) => LibFormatNumber(Number(value), 2)} />
-        <Legend />
+        <Tooltip
+          content={TrendTooltip}
+          cursor={{ fill: "rgba(11,11,11,0.05)" }}
+        />
+        <ReferenceLine yAxisId="left" y={0} stroke="#c3c2b7" />
+        {isLf && (
+          <ReferenceLine
+            yAxisId="right"
+            y={KPI_TARGET.lf.good}
+            stroke={STATUS_COLOR.good}
+            strokeDasharray="3 3"
+            label={{
+              value: `LF target ${KPI_TARGET.lf.good}%`,
+              position: "insideTopRight",
+              fontSize: 10,
+              fill: "#52514e",
+            }}
+          />
+        )}
+        <Bar
+          yAxisId="left"
+          dataKey={cfg.bar}
+          radius={[4, 4, 0, 0]}
+          isAnimationActive={false}
+        >
+          {data.map((row) => (
+            <Cell key={row.date} fill={barColor(row)} />
+          ))}
+        </Bar>
+        {cfg.compare && (
+          <Line
+            yAxisId="left"
+            type="monotone"
+            dataKey={cfg.compare}
+            stroke={GRADIENT.cost}
+            strokeWidth={2}
+            strokeDasharray="5 3"
+            dot={false}
+            activeDot={{ r: 4 }}
+            isAnimationActive={false}
+          />
+        )}
         <Line
           yAxisId="right"
           type="monotone"
-          dataKey={val.lineb}
-          stroke={"url(#loadFactor)"}
+          dataKey={cfg.sub}
+          stroke="url(#trendLf)"
           strokeWidth={4}
           dot={{ r: 3, fill: "white", strokeWidth: 3 }}
-          isAnimationActive={animate}
-          onAnimationEnd={() => setAnimate(false)}
+          activeDot={{ r: 5 }}
+          isAnimationActive={false}
         />
-        <Line
-          yAxisId="left"
-          type="monotone"
-          dataKey={val.linea}
-          stroke={COLOR_REVL_START}
-          strokeWidth={2}
-          dot={false}
-          activeDot={{ r: 4 }}
-          strokeDasharray="5 3"
-          isAnimationActive={animate}
-        />
-        <Bar
-          yAxisId="left"
-          dataKey={val.bar}
-          fill="url(#revHight)"
-          radius={[7, 7, 0, 0]}
-          shape={(props) => (
-            <Rectangle
-              {...props}
-              fill={
-                props.payload[val.bar] < (props.payload[val.linea] ?? 0)
-                  ? "url(#revLow)"
-                  : "url(#revHight)"
-              }
-            />
-          )}
-          isAnimationActive={animate}
-        >
-          <LabelList
-            dataKey="day"
-            fill="#fff"
-            formatter={(d) => (d == "Sat" || d == "Sun" ? d : "")}
-            angle={-90}
-          />
-        </Bar>
-      </BarChart>
+      </ComposedChart>
     </ResponsiveContainer>
   );
 });
-
-//   querys,
-//   dataInsight,
-//   expanded,
-// }: {
-//   querys: queryFlightType;
-//   dataInsight: InsightTypeTrend[];
-//   expanded: boolean;
-// }) {
-//   // use memo
-//   const isMobile = LibHookMobile();
-//   const dataNow = useMemo(() => {
-//     if (!isMobile) return dataInsight;
-//     const allowedKeys = ["dot", "lf", "rph", "cph"];
-//     return dataInsight
-//       .slice(-11)
-//       .map((item) =>
-//         Object.fromEntries(
-//           Object.entries(item).filter(([key]) => allowedKeys.includes(key)),
-//         ),
-//       );
-//   }, [isMobile, dataInsight]);
-
-//   return (
-//     <div className="flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden md:flex-row">
-//       {/* Chart and input */}
-//       <div
-//         className={`flex w-full flex-col items-start justify-center ${expanded ? "h-2/3 md:h-full" : "h-full"}`}
-//       >
-//         <div className="flex w-full flex-col items-center justify-between gap-y-3 pb-3 text-center text-slate-600 md:flex-row md:text-left">
-//           <div>
-//             <div className="text-base font-semibold md:text-lg">
-//               Trend revenue per Hour VS Load Factor
-//             </div>
-//             <div>
-//               From {querys.insight_dot} to previous{" "}
-//               {dataNow.length - 1} day
-//             </div>
-//           </div>
-//         </div>
-//         <div className="h-full w-full">
-//           <Chartx data={dataNow} dataInsight={dataInsight} />
-//         </div>
-//       </div>
-
-//       {/* Table */}
-//       <div
-//         className={`${expanded ? "h-1/3 w-full opacity-100 md:h-full md:w-1/2 md:p-3" : "h-0 w-0 opacity-0"} duration-300`}
-//       >
-//         <AssetLayoutScrolly className="h-full w-full p-3">
-//           <AssetLayoutTable>
-//             <AssetLayoutThead object={dataNow[0]} stickyl={"active"} />
-//             <tbody>
-//               {dataNow.map((row, key) => (
-//                 <tr key={key}>
-//                   {Object.entries(row || {}).map(([key, col], idx) =>
-//                     idx == 0 ? (
-//                       <AssetLayoutTbodyl key={key}>{col}</AssetLayoutTbodyl>
-//                     ) : (
-//                       <AssetLayoutTbodym key={key}>
-//                         {["seat", "pax", "rph", "cph", "rev", "rpp"].includes(
-//                           key,
-//                         )
-//                           ? LibFormatNumber(col)
-//                           : col}
-//                       </AssetLayoutTbodym>
-//                     ),
-//                   )}
-//                 </tr>
-//               ))}
-//             </tbody>
-//           </AssetLayoutTable>
-//         </AssetLayoutScrolly>
-//       </div>
-//     </div>
-//   );
-// }
-
-// // Chart
-// const Chartx = memo(function Chartx({
-//   data,
-//   dataInsight,
-// }: {
-//   data: any[];
-//   dataInsight: any[];
-// }) {
-//   const COLOR_REVH_START = "#005f78";
-//   const COLOR_REVH_END = "#00b8db";
-//   const COLOR_REVL_START = "#ef4444";
-//   const COLOR_REVL_END = "#ffd230";
-//   const [animate, setAnimate] = useState(true);
-//   useEffect(() => setAnimate(true), [data]);
-//   return (
-//     <ResponsiveContainer width="100%" height="100%">
-//       <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
-//         <defs>
-//           <linearGradient id="revHight" x1="0" y1="0" x2="0" y2="1">
-//             <stop offset="50%" stopColor={COLOR_REVH_START} />
-//             <stop offset="100%" stopColor={COLOR_REVH_END} />
-//           </linearGradient>
-//           <linearGradient id="revLow" x1="0" y1="0" x2="0" y2="1">
-//             <stop offset="30%" stopColor={COLOR_REVL_START} />
-//             <stop offset="100%" stopColor={COLOR_REVL_END} />
-//           </linearGradient>
-//           <linearGradient id="loadFactor" x1="0" y1="0" x2="0" y2="1">
-//             <stop offset="30%" stopColor={COLOR_REVL_END} />
-//             <stop offset="100%" stopColor={COLOR_REVH_END} />
-//           </linearGradient>
-//         </defs>
-
-//         <CartesianGrid
-//           stroke="#cad5e2"
-//           strokeDasharray="3 3"
-//           vertical={false}
-//         />
-//         <XAxis dataKey="dot" axisLine={false} />
-//         <YAxis
-//           yAxisId="left"
-//           orientation="left"
-//           width="auto"
-//           tickLine={false}
-//           axisLine={false}
-//           domain={LibChartDomain(dataInsight.map((item) => item.rph))}
-//           tickFormatter={(value) => LibFormatNumber(value, 0)}
-//         />
-//         <YAxis
-//           yAxisId="right"
-//           orientation="right"
-//           width="auto"
-//           tickLine={false}
-//           axisLine={false}
-//           domain={LibChartDomain(dataInsight.map((item) => item.lf))}
-//           tickFormatter={(v: number) => `${Math.round(v)}%`}
-//         />
-//         <Tooltip />
-//         <Legend />
-//         <Line
-//           yAxisId="right"
-//           type="monotone"
-//           dataKey="lf"
-//           name="Load Factor"
-//           stroke={"url(#loadFactor)"}
-//           strokeWidth={4}
-//           dot={{ r: 3, fill: "white", strokeWidth: 3 }}
-//           isAnimationActive={animate}
-//           onAnimationEnd={() => setAnimate(false)}
-//         />
-//         <Line
-//           yAxisId="left"
-//           type="monotone"
-//           dataKey="cph"
-//           name="Cost perHour"
-//           stroke={COLOR_REVL_START}
-//           strokeWidth={2}
-//           dot={false}
-//           activeDot={{ r: 4 }}
-//           strokeDasharray="5 3"
-//           isAnimationActive={animate}
-//         />
-//         <Bar
-//           yAxisId="left"
-//           dataKey="rph"
-//           fill="url(#revHight)"
-//           radius={[7, 7, 0, 0]}
-//           shape={(props) => (
-//             <Rectangle
-//               {...props}
-//               fill={
-//                 props.payload.rph < props.payload.cph
-//                   ? "url(#revLow)"
-//                   : "url(#revHight)"
-//               }
-//             />
-//           )}
-//           isAnimationActive={animate}
-//         >
-//           <LabelList
-//             dataKey="day"
-//             fill="#fff"
-//             formatter={(d) => (d == "Sat" || d == "Sun" ? d : "")}
-//             angle={-90}
-//           />
-//         </Bar>
-//       </BarChart>
-//     </ResponsiveContainer>
-//   );
-// });

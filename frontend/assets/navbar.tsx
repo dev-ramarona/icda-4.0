@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { clearAllToken, payloadJWT } from "@/lib/session";
+import type { payloadJWT } from "@/lib/session";
+import { ActionLogout } from "@/lib/logout";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutGrid } from "lucide-react";
@@ -88,26 +89,26 @@ export default function AssetNavbar({
               </div>
             </AssetButton>
           </Link>
-          {verifyToken.screens.map((val, idx) => {
-            const Icon = AssetIconMenu[val.screenkey] ?? LayoutGrid;
+          {verifyToken.menus.map((val, idx) => {
+            const Icon = AssetIconMenu[val.icon] ?? LayoutGrid;
+            const seg = val.path.replace(/^\/+/, "");
             return (
               <Link
                 key={idx}
-                href={"/private/" + val.screenkey}
+                href={"/private" + val.path}
                 onClick={() => isopenSet(false)}
               >
                 <AssetButton
                   className="h-14 w-full"
                   color="dark"
                   active={
-                    lastPath == val.screenkey ||
-                    (val.screenkey == "" && lastPath == "private")
+                    lastPath == seg || (seg == "" && lastPath == "private")
                       ? "active"
                       : "inactive"
                   }
                 >
                   <div
-                    className={`flex items-center ${lastPath == val.screenkey && "p-3"}`}
+                    className={`flex items-center ${lastPath == seg && "p-3"}`}
                   >
                     <Icon />
                     <div className="px-1.5 text-left">
@@ -140,7 +141,7 @@ export default function AssetNavbar({
             </div>
             <div
               className={`absolute top-0 h-full w-full ${usopen ? "opacity-100" : "pointer-events-none -translate-x-full opacity-0"} duration-300`}
-              onClick={clearAllToken}
+              onClick={() => ActionLogout()}
             >
               <AssetButton className="absolute h-full w-full" color="danger">
                 <span className="w-full text-center font-semibold">Logout</span>

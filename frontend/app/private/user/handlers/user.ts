@@ -1,4 +1,4 @@
-import { backendFetch } from "@/lib/backend";
+import { backendFetch, backendQuery } from "@/lib/backend";
 import { getAccessToken } from "@/lib/session";
 import {
   infoType,
@@ -7,6 +7,7 @@ import {
   rolesType,
   formatsType,
   queryUserType,
+  menusType,
 } from "../models/model";
 
 // Get user info
@@ -15,6 +16,7 @@ export async function ListInfo() {
   const nullApps: infoType = {
     permits: [],
     role: "",
+    title: "",
     formats: [],
     filters: [],
   };
@@ -31,7 +33,7 @@ export async function ListAccounts(querys: queryUserType) {
   const nullApps: LibRespage<accountsType[]> = { data: [], total: 0 };
   if (querys.config != "accounts" && querys.config) return nullApps;
   const res = await backendFetch<any>(
-    `/icda/v1/user/accounts?page=${querys.page || 1}&limit=${querys.limit || 10}&search=${querys.search || ""}`,
+    `/icda/v1/user/accounts${backendQuery({ page: querys.page || 1, limit: querys.limit || 10, search: querys.search })}`,
     {
       accessToken: token,
     },
@@ -40,13 +42,23 @@ export async function ListAccounts(querys: queryUserType) {
   return res.data.accounts as LibRespage<accountsType[]>;
 }
 
+// Total akun (untuk kartu ringkasan), cukup ambil 1 baris
+export async function CountAccounts() {
+  const token = await getAccessToken();
+  const res = await backendFetch<any>(`/icda/v1/user/accounts?limit=1`, {
+    accessToken: token,
+  });
+  if (!res.ok) return 0;
+  return Number(res.data.accounts?.total) || 0;
+}
+
 // Get user roles
 export async function ListRoles(querys: queryUserType) {
   const token = await getAccessToken();
   const nullApps: LibRespage<rolesType[]> = { data: [], total: 0 };
   if (querys.config != "roles") return nullApps;
   const res = await backendFetch<any>(
-    `/icda/v1/user/roles?page=${querys.page || 1}&limit=${querys.limit || 10}&search=${querys.search || ""}`,
+    `/icda/v1/user/roles${backendQuery({ page: querys.page || 1, limit: querys.limit || 10, search: querys.search })}`,
     {
       accessToken: token,
     },
@@ -61,7 +73,7 @@ export async function ListFormats(querys: queryUserType) {
   const nullApps: LibRespage<formatsType[]> = { data: [], total: 0 };
   if (querys.config != "formats") return nullApps;
   const res = await backendFetch<any>(
-    `/icda/v1/user/formats?page=${querys.page || 1}&limit=${querys.limit || 10}&search=${querys.search || ""}`,
+    `/icda/v1/user/formats${backendQuery({ page: querys.page || 1, limit: querys.limit || 10, search: querys.search })}`,
     {
       accessToken: token,
     },
@@ -76,7 +88,7 @@ export async function ListPermits(querys: queryUserType) {
   const nullApps: LibRespage<permitsType[]> = { data: [], total: 0 };
   if (querys.config != "permits") return nullApps;
   const res = await backendFetch<any>(
-    `/icda/v1/user/permits?page=${querys.page || 1}&limit=${querys.limit || 10}&search=${querys.search || ""}`,
+    `/icda/v1/user/permits${backendQuery({ page: querys.page || 1, limit: querys.limit || 10, search: querys.search })}`,
     {
       accessToken: token,
     },
@@ -116,4 +128,18 @@ export async function ListKeyPermits() {
   });
   if (!res.ok) return nullApps;
   return res.data.keypermits as string[];
+}
+
+// Get menus (pilihan menu/sub untuk form permit & format)
+export async function ListMenus() {
+  const token = await getAccessToken();
+  const nullApps: menusType[] = [];
+  const res = await backendFetch<{ menus?: menusType[] }>(
+    `/icda/v1/user/menus`,
+    {
+      accessToken: token,
+    },
+  );
+  if (!res.ok) return nullApps;
+  return res.data.menus ?? [];
 }

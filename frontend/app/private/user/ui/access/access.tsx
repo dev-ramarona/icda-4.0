@@ -12,11 +12,20 @@ export default function Access({ userInfo }: { userInfo: infoType }) {
   const [valFormats, setFormats] = useState("");
   const [valFilters, setFilters] = useState("");
   return (
-    <AssetLayoutGrid label="Current Access Role">
+    <AssetLayoutGrid label="Your access">
       <div className="grid grid-cols-1 justify-center gap-3 lg:grid-cols-3">
         <div className="col-span-1 h-fit lg:col-span-3">
           <div className="w-full">
-            <Switch params={userInfo.role} nowParams="" query="config" />
+            <Switch
+              params={
+                userInfo.title
+                  ? `${userInfo.title} (${userInfo.role})`
+                  : userInfo.role
+              }
+              nowParams=""
+              query="config"
+              title="Role"
+            />
           </div>
         </div>
         <Card title="Permits" action={setPermits} value={valPermits}>
@@ -25,9 +34,9 @@ export default function Access({ userInfo }: { userInfo: infoType }) {
               if (!ContainsSearch(val, valPermits)) return null;
               return (
                 <AssetCard
-                  fst={val.permitkey.replaceAll("_", " ")}
-                  scd={val.method + " page:" + val.screen}
-                  trd={val?.endpoint}
+                  fst={val.title || val.key}
+                  scd={`${val.menu} / ${val.sub} · ${val.method}`}
+                  trd={val.key}
                   key={idx}
                 />
               );
@@ -40,8 +49,8 @@ export default function Access({ userInfo }: { userInfo: infoType }) {
               if (!ContainsSearch(val, valFormats)) return null;
               return (
                 <AssetCard
-                  fst={val.formatkey.replaceAll("_", " ")}
-                  scd={val.formatttl}
+                  fst={val.title || val.key}
+                  scd={`${val.key} · ${val.menu} / ${val.sub} / ${val.module}`}
                   trd={val.fields?.join(" - ")}
                   key={idx}
                 />

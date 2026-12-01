@@ -26,6 +26,22 @@ func RateLimitLogin() gin.HandlerFunc {
 
 	// Manage pool active per IP
 	var ippools = make(map[string]*pool)
+
+	// Bersihkan IP yang sudah lama tidak aktif supaya map tidak tumbuh terus
+	go func() {
+		ticker := time.NewTicker(10 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			mute.Lock()
+			for ip, p := range ippools {
+				if time.Since(p.lastSeen) > maxTokens*refillRate {
+					delete(ippools, ip)
+				}
+			}
+			mute.Unlock()
+		}
+	}()
+
 	allowfn := func(ip string) bool {
 		mute.Lock()
 		defer mute.Unlock()
@@ -65,13 +81,13 @@ func RateLimitLogin() gin.HandlerFunc {
 }
 
 // Generate JWT Access
-func GenerateJWTAccess(user mdlUsrconf.UserAccounts, role mdlUsrconf.UserRoles, screen []mdlUsrconf.UserScreens, tokenTTL time.Duration, secret string) (string, error) {
+func GenerateJWTAccess(user mdlUsrconf.UserAccounts, role mdlUsrconf.UserRoles, menus []mdlUsrconf.UserMenuClaim, tokenTTL time.Duration, secret string) (string, error) {
 	claims := mdlUsrconf.UserJWT{
 		Username:  user.Username,
 		NameFull:  user.NameFull,
 		FormatKey: role.Formats,
 		PermitKey: role.Permits,
-		Screens:   screen,
+		Menus:     menus,
 		Role:      user.Role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenTTL)),
@@ -80,8 +96,8 @@ func GenerateJWTAccess(user mdlUsrconf.UserAccounts, role mdlUsrconf.UserRoles, 
 	return jwtToken.SignedString([]byte(secret))
 }
 
-// Generate JWT Access
-func GenerateJWTRefresh(user mdlUsrconf.UserAccounts, role mdlUsrconf.UserRoles, screen []mdlUsrconf.UserScreens, tokenTTL time.Duration, secret string) (string, error) {
+// Generate JWT Refresh (hanya identitas, hak akses dibaca ulang saat refresh)
+func GenerateJWTRefresh(user mdlUsrconf.UserAccounts, tokenTTL time.Duration, secret string) (string, error) {
 	claims := mdlUsrconf.UserJWT{
 		Username: user.Username,
 		NameFull: user.NameFull,

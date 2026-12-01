@@ -2,47 +2,71 @@ import AssetHeader from "@/assets/header";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
 import { queryFlightType } from "./models/model";
 import FetchAgregate from "./ui/agregate/fetch";
-import FetchDetail from "./ui/detail/fetch";
 import FetchInsight from "./ui/insight/fetch";
+import FetchDetail from "./ui/detail/fetch";
 import { ListInitial } from "./handlers/flight";
 import { LibFormatNumberToDate } from "@/lib/format";
-import FetchInfo from "./ui/info/fetch";
+import { LibHasPermit, PermitFlight } from "@/lib/permit";
 
 export default async function Page(props: {
   searchParams: Promise<queryFlightType>;
 }) {
-  const initialData = await ListInitial();
-  const accessToken = await getAccessToken();
+  const [initialData, accessToken, querys] = await Promise.all([
+    ListInitial(),
+    getAccessToken(),
+    props.searchParams,
+  ]);
   const verifyToken = await verifyAccessToken(accessToken);
-  const querys = await props.searchParams;
-  const lastIdxDate = initialData.dates.length - 1;
-  const nowDate = initialData.dates[lastIdxDate];
-  querys.insight_dot = querys.insight_dot || LibFormatNumberToDate(nowDate);
+  const nowDate = initialData.dates[initialData.dates.length - 1];
+  querys.insight_dot =
+    querys.insight_dot || (nowDate ? LibFormatNumberToDate(nowDate) : "");
   querys.trend_metric = querys.trend_metric ?? "rph";
   querys.topbot_rank = querys.topbot_rank ?? "bottom";
   querys.topbot_period = querys.topbot_period ?? "daily";
   querys.topbot_value = querys.topbot_value ?? "score";
   querys.tbucket_period = querys.tbucket_period ?? "daily";
   querys.tbucket_value = querys.tbucket_value ?? "lf";
-  const verifyPermit = !verifyToken.permitkey.includes(
-    "PMT_FLIGHT_GET_INSIGHT_VIEW",
+
+  // true = tidak punya izin (komponen tidak dirender)
+  const noInsight = !LibHasPermit(verifyToken.permitkey, PermitFlight.insight);
+  const noAgregate = !LibHasPermit(
+    verifyToken.permitkey,
+    PermitFlight.aggregates,
+  );
+  const noDetail = !LibHasPermit(
+    verifyToken.permitkey,
+    PermitFlight.revenueDetail,
+    PermitFlight.manifestDetail,
   );
 
   return (
     <main className="min-h-fit">
-      <AssetHeader title="FLIGHT" desc="Revenue and Manifest dashboard" />
-      <FetchInsight
-        querys={querys}
-        verifyPermit={verifyPermit}
-        initialData={initialData}
+      <AssetHeader
+        title="Flight performance"
+        desc="Profitability, load factor and route performance"
       />
-      <FetchInfo
-        querys={querys}
-        verifyPermit={verifyPermit}
-        initialData={initialData}
-      />
-      <FetchAgregate querys={querys} />
-      <FetchDetail querys={querys} />
+      {noInsight && noAgregate && noDetail && (
+        <div className="p-10 text-center text-sm text-slate-500">
+          Anda belum punya akses ke data flight. Hubungi admin untuk meminta
+          akses.
+        </div>
+      )}
+      {!noInsight && initialData.dates.length === 0 && (
+        <div className="p-10 text-center text-sm text-slate-500">
+          Belum ada data flight yang bisa ditampilkan.
+        </div>
+      )}
+      {initialData.dates.length > 0 && (
+        <FetchInsight
+          querys={querys}
+          verifyPermit={noInsight}
+          initialData={initialData}
+        />
+      )}
+      <FetchAgregate querys={querys} verifyPermit={noAgregate} />
+      <FetchDetail querys={querys} verifyPermit={noDetail} />
+      {/* Belum selesai, disembunyikan dari management sampai siap:
+          <FetchInfo verifyPermit={noInsight} /> */}
     </main>
   );
 }

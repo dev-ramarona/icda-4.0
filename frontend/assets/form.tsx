@@ -39,7 +39,7 @@ export default function AssetForm({
     document.addEventListener("mousedown", closeClicko);
     return () => {
       window.removeEventListener("keydown", closeEscape);
-      document.addEventListener("mousedown", closeClicko);
+      document.removeEventListener("mousedown", closeClicko);
     };
   }, []);
   return (

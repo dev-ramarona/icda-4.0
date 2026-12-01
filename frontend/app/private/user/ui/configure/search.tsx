@@ -21,6 +21,7 @@ export default function SearchConfigure({
   formatSet,
   permitSet,
   searchVal,
+  canCreate,
 }: {
   config: string;
   accountSet?: React.Dispatch<React.SetStateAction<accountsType | undefined>>;
@@ -28,46 +29,58 @@ export default function SearchConfigure({
   formatSet?: React.Dispatch<React.SetStateAction<formatsType | undefined>>;
   permitSet?: React.Dispatch<React.SetStateAction<permitsType | undefined>>;
   searchVal?: string;
+  canCreate?: boolean;
 }) {
   const action = () => {
     switch (config) {
       case "roles":
         roleSet &&
           roleSet({
-            rolekey: "",
+            key: "",
+            title: "",
+            description: "",
             filters: [],
             formats: [],
-            screens: [],
             permits: [],
             status: "",
             created: 0,
             updated: 0,
             createn: true,
           });
+        break;
       case "formats":
         formatSet &&
           formatSet({
-            formatkey: "",
-            formatttl: "",
+            key: "",
+            title: "",
+            menu: "",
+            sub: "",
+            module: "",
             fields: [],
             status: "",
             created: 0,
             updated: 0,
             createn: true,
           });
+        break;
 
       case "permits":
         permitSet &&
           permitSet({
-            permitkey: "",
+            key: "",
+            title: "",
+            menu: "",
+            sub: "",
+            module: "",
+            action: "",
             endpoint: "",
             method: "",
-            screen: "",
             status: "",
             created: 0,
             updated: 0,
             createn: true,
           });
+        break;
       default:
         accountSet &&
           accountSet({
@@ -85,10 +98,22 @@ export default function SearchConfigure({
   };
 
   const [queryReplace, wait] = HandleQueryReplace();
-  const [tempval, tempvalSet] = useState("");
+  // Mulai dari nilai search di URL, supaya klik filter tanpa mengetik
+  // tidak menghapus pencarian yang sedang aktif
+  const [tempval, tempvalSet] = useState(searchVal ?? "");
+  useEffect(() => tempvalSet(searchVal ?? ""), [searchVal]);
   const funcSearch = (search: string) =>
     queryReplace({ search: search, page: "" });
-  const functReset = () => queryReplace({ search: "", page: "" });
+  const functReset = () => {
+    tempvalSet("");
+    queryReplace({ search: "", page: "" });
+  };
+  const placeholder: Record<string, string> = {
+    accounts: "Search by username, name, email, role or status...",
+    roles: "Search by role key, title, description or status...",
+    formats: "Search by format key, title, menu, sub or status...",
+    permits: "Search by permit key, title, menu, sub, endpoint or status...",
+  };
   return (
     <AssetLayoutScrolly className="h-fit p-1">
       <AssetLoading show={wait} size="sm" />
@@ -98,7 +123,7 @@ export default function SearchConfigure({
             <AssetInput
               className="h-8 w-full"
               queryKey="user_search"
-              titleInput="Search staff by name, email, or username..."
+              titleInput={placeholder[config] ?? "Search..."}
               titleHide={true}
               typeData="text"
               queryVal={searchVal}
@@ -128,15 +153,17 @@ export default function SearchConfigure({
           </div>
         </div>
         <div className="flex w-full items-center gap-3 p-1">
-          <AssetButton
-            className="h-8 w-full"
-            color="dark"
-            active="pasive"
-            action={action}
-          >
-            <UserPlus2Icon className="h-4 text-white" strokeWidth="3" />
-            Create {config}
-          </AssetButton>
+          {canCreate && (
+            <AssetButton
+              className="h-8 w-full"
+              color="dark"
+              active="pasive"
+              action={action}
+            >
+              <UserPlus2Icon className="h-4 text-white" strokeWidth="3" />
+              Create {config}
+            </AssetButton>
+          )}
         </div>
       </div>
     </AssetLayoutScrolly>

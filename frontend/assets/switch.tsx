@@ -15,10 +15,12 @@ export default function Switch({
   params,
   nowParams,
   query,
+  title,
 }: {
   params: modelSwitch[] | string;
   nowParams?: string;
   query: string;
+  title?: string;
 }) {
   // Manage query
   const array = Array.isArray(params)
@@ -36,10 +38,12 @@ export default function Switch({
           <AssetSelect
             className="h-8 w-full"
             queryKey={query}
-            titleInput="Top or Bottom"
+            titleInput={title ?? "Select"}
             selectVal={array}
             queryVal={nowParams}
-            needQuery={true}
+            // Mode teks (params string) hanya tampilan, jangan ubah URL
+            needQuery={Array.isArray(params)}
+            resetQuery={{ page: null, search: null }}
             // action={(e) => tempvalSet(e.currentTarget.value)}
             // actionEnter={(e) => funcSearch(e.currentTarget.value)}
           >

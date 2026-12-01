@@ -73,13 +73,14 @@ export default function AssetPagination({
               selectVal={["5", "10", "15", "20"]}
               queryVal={limit.toString()}
               needQuery={true}
+              resetQuery={{ [queryKey]: null }}
             >
               <ChevronDown className="w-4 text-slate-400" />
             </AssetSelect>
             <div className="whitespace-nowrap">
-              {(currentPage - 1) * limit + 1} -
-              {Math.min(currentPage * limit, total)} of {total}
-              Rows
+              {total === 0
+                ? "No data"
+                : `${(currentPage - 1) * limit + 1} - ${Math.min(currentPage * limit, total)} of ${total} Rows`}
             </div>
           </div>
           <div className="flex items-center gap-3 p-1">
@@ -127,10 +128,10 @@ export default function AssetPagination({
               action={() => {
                 handlePage(Number(currentPage) + 1);
               }}
-              disabled={currentPage == totalPages}
+              disabled={currentPage >= totalPages}
             >
               <ChevronRight
-                className={`${currentPage == totalPages && "text-slate-300"}`}
+                className={`${currentPage >= totalPages && "text-slate-300"}`}
               />
             </AssetButton>
             <AssetButton
@@ -138,10 +139,10 @@ export default function AssetPagination({
               color="dark"
               active="inactive"
               action={() => handlePage(totalPages)}
-              disabled={currentPage == totalPages}
+              disabled={currentPage >= totalPages}
             >
               <ChevronsRight
-                className={`${currentPage == totalPages && "text-slate-300"}`}
+                className={`${currentPage >= totalPages && "text-slate-300"}`}
               />
             </AssetButton>
           </div>

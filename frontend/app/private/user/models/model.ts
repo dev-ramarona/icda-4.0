@@ -1,16 +1,42 @@
-export type screensType = {
-  screenkey: string;
-  app: string;
+// ============================================================
+// Skema user format icda_7 (user_account, user_role, user_permit,
+// user_format, user_menu). Semua data memakai field `key`.
+// ============================================================
+
+// Menu di JWT: hanya key sub yang boleh dibuka user
+export type menuClaimType = {
+  key: string;
   title: string;
   detail: string;
   description: string;
+  path: string;
+  icon: string;
+  subs: string[];
 };
 
+// Menu lengkap dari /user/menus (pilihan menu/sub di form)
+export type menusType = {
+  key: string;
+  title: string;
+  detail: string;
+  description: string;
+  path: string;
+  icon: string;
+  sequence: number;
+  sub: { key: string; title: string; description: string }[];
+  status: string;
+};
+
+// Key = PMT_<MENU>_<METHOD>_<SUB>_<MODULE>_<ACTION>, dibentuk backend
 export type permitsType = {
-  permitkey: string;
-  endpoint: string;
+  key: string;
+  title: string;
+  menu: string;
   method: string;
-  screen: string;
+  sub: string;
+  module: string;
+  action: string;
+  endpoint: string;
   status: string;
   created: number;
   updated: number;
@@ -23,12 +49,14 @@ export type filtersType = {
   value: string[];
 };
 
+// filters kosong = semua data
 export type rolesType = {
-  rolekey: string;
-  filters: filtersType[];
-  formats: string[];
-  screens: string[];
+  key: string;
+  title: string;
+  description: string;
   permits: string[];
+  formats: string[];
+  filters: filtersType[];
   status: string;
   created: number;
   updated: number;
@@ -36,8 +64,11 @@ export type rolesType = {
 };
 
 export type formatsType = {
-  formatkey: string;
-  formatttl: string;
+  key: string;
+  title: string;
+  menu: string;
+  sub: string;
+  module: string;
   fields: string[];
   status: string;
   created: number;
@@ -60,6 +91,7 @@ export type accountsType = {
 export type infoType = {
   permits: permitsType[];
   role: string;
+  title: string;
   formats: formatsType[];
   filters: filtersType[];
 };

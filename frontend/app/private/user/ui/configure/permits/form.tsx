@@ -3,11 +3,14 @@ import {
   ActivitySquare,
   GitBranchPlus,
   KeyRound,
-  MonitorSmartphone,
+  Boxes,
+  Heading,
+  ListTree,
+  Zap,
   Route,
-  User2,
 } from "lucide-react";
-import { permitsType } from "../../../models/model";
+import { menusType, permitsType } from "../../../models/model";
+import { menuSubOptions } from "../../../utils/search";
 import AssetButton from "@/assets/button";
 import { useActionState, useEffect, useRef, useState } from "react";
 import AssetForm from "@/assets/form";
@@ -16,9 +19,11 @@ import { ActionPermit, actionState } from "../../../handlers/action";
 export default function FormPermits({
   actionSet,
   actionData,
+  menus,
 }: {
   actionSet: React.Dispatch<React.SetStateAction<permitsType | undefined>>;
   actionData?: permitsType;
+  menus: menusType[];
 }) {
   // Action
   const ActionInit: actionState = {};
@@ -46,15 +51,17 @@ export default function FormPermits({
     }
   }, [actionState]);
 
+  const create = !!actionData?.createn;
+
   // Label action
   const [label, labelSet] = useState("");
-  const [status, statusSet] = useState<string>("passive");
+  const [status, statusSet] = useState<string>("active");
   useEffect(() => {
     if (actionData?.createn) {
       labelSet("Create Permit");
     } else labelSet("Update Permit");
-    if (actionData?.status) statusSet(actionData.status);
-  });
+    statusSet(actionData?.status || "active");
+  }, [actionData]);
 
   return (
     <AssetForm
@@ -73,18 +80,91 @@ export default function FormPermits({
         queryKey="action"
         queryVal={actionData?.createn ? "create" : "update"}
       />
+      {/* Saat update, segmen permit tidak bisa diubah karena membentuk key */}
+      {!create && (
+        <div className="col-span-1 md:col-span-2">
+          <div className="p-1 text-sm font-medium">Permit key</div>
+          <AssetInput
+            className="h-7 w-full"
+            titleHide={true}
+            queryKey="key"
+            typeData="text"
+            queryVal={actionData?.key}
+            readOnly={true}
+          >
+            <KeyRound className="w-4 text-slate-400" />
+          </AssetInput>
+        </div>
+      )}
       <div>
-        <div className="p-1 text-sm font-medium">Permit key</div>
+        <div className="p-1 text-sm font-medium">Menu / Sub</div>
+        <AssetSelect
+          className="h-7 w-full"
+          titleHide={true}
+          queryKey="menusub"
+          titleInput="Select menu / sub"
+          selectVal={menuSubOptions(menus)}
+          queryVal={
+            actionData?.menu ? `${actionData.menu}/${actionData.sub}` : ""
+          }
+          readOnly={!create}
+        >
+          <ListTree className="w-4 text-slate-400" />
+        </AssetSelect>
+      </div>
+      <div>
+        <div className="p-1 text-sm font-medium">Method</div>
+        <AssetSelect
+          className="h-7 w-full"
+          titleHide={true}
+          queryKey="method"
+          titleInput="Select method"
+          selectVal={["GET", "POST", "PATCH", "PUT", "DELETE"]}
+          queryVal={actionData?.method || "GET"}
+          readOnly={!create}
+        >
+          <GitBranchPlus className="w-4 text-slate-400" />
+        </AssetSelect>
+      </div>
+      <div>
+        <div className="p-1 text-sm font-medium">Module</div>
         <AssetInput
           className="h-7 w-full"
           titleHide={true}
-          queryKey="permitkey"
-          titleInput="e.g Praboro Subianto"
+          queryKey="module"
+          titleInput="e.g DETAIL / INSIGHT / AGGREGATES / DATA"
           typeData="text"
-          queryVal={actionData?.permitkey}
-          readOnly={!actionData?.createn}
+          queryVal={actionData?.module}
+          readOnly={!create}
         >
-          <KeyRound className="w-4 text-slate-400" />
+          <Boxes className="w-4 text-slate-400" />
+        </AssetInput>
+      </div>
+      <div>
+        <div className="p-1 text-sm font-medium">Action</div>
+        <AssetInput
+          className="h-7 w-full"
+          titleHide={true}
+          queryKey="permit_action"
+          titleInput="e.g VIEW / DOWNLOAD / CREATE / UPDATE"
+          typeData="text"
+          queryVal={actionData?.action}
+          readOnly={!create}
+        >
+          <Zap className="w-4 text-slate-400" />
+        </AssetInput>
+      </div>
+      <div>
+        <div className="p-1 text-sm font-medium">Title</div>
+        <AssetInput
+          className="h-7 w-full"
+          titleHide={true}
+          queryKey="title"
+          titleInput="e.g View Revenue Insight"
+          typeData="text"
+          queryVal={actionData?.title}
+        >
+          <Heading className="w-4 text-slate-400" />
         </AssetInput>
       </div>
       <div>
@@ -93,37 +173,11 @@ export default function FormPermits({
           className="h-7 w-full"
           titleHide={true}
           queryKey="endpoint"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Empty = /icda/v1/<menu>/<sub>-<module>-<action>"
           typeData="text"
           queryVal={actionData?.endpoint}
         >
           <Route className="w-4 text-slate-400" />
-        </AssetInput>
-      </div>
-      <div>
-        <div className="p-1 text-sm font-medium">Method</div>
-        <AssetInput
-          className="h-7 w-full"
-          titleHide={true}
-          queryKey="method"
-          titleInput="e.g Praboro Subianto"
-          typeData="text"
-          queryVal={actionData?.method}
-        >
-          <GitBranchPlus className="w-4 text-slate-400" />
-        </AssetInput>
-      </div>
-      <div>
-        <div className="p-1 text-sm font-medium">Screen</div>
-        <AssetInput
-          className="h-7 w-full"
-          titleHide={true}
-          queryKey="screen"
-          titleInput="e.g Praboro Subianto"
-          typeData="text"
-          queryVal={actionData?.screen}
-        >
-          <MonitorSmartphone className="w-4 text-slate-400" />
         </AssetInput>
       </div>
       <div>
@@ -132,7 +186,7 @@ export default function FormPermits({
           className="h-7 w-full"
           titleHide={true}
           queryKey="status"
-          titleInput="e.g Praboro Subianto"
+          titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}
           queryVal={status}
         >

@@ -16,7 +16,7 @@ export default function Insight({
   dataInsight: InsightType;
 }) {
   return (
-    <AssetLayoutGrid label="Insight">
+    <AssetLayoutGrid label="Performance overview">
       <SwitchInsightAirline
         config={querys.airline_insight}
         airlines={initialData.airlines}
@@ -28,8 +28,9 @@ export default function Insight({
       <CardInsight
         querys={querys}
         initialData={initialData}
-        totalDataPrv={dataInsight.trend_revph.length - 1}
+        totalDataPrv={Math.max(dataInsight.trend_revph.length - 1, 0)}
         dataInsight={dataInsight.card_kpi}
+        trend={dataInsight.trend_revph}
       />
       <ChartInsight querys={querys} dataInsight={dataInsight} />
     </AssetLayoutGrid>

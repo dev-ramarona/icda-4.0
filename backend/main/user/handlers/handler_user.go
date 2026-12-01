@@ -4,9 +4,14 @@ import (
 	mdlUsrconf "backend/main/user/models"
 	utlUsrconf "backend/main/user/utils"
 	handler "backend/public/handlers"
+	"errors"
+	"log"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,10 +19,167 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+const accessTokenTTL = 15 * time.Minute
+const refreshTokenTTL = 7 * 24 * time.Hour
+
+// Cost bcrypt untuk hash baru. Hash lama (cost 10 dari sistem lama)
+// di-upgrade otomatis saat user berhasil login.
+const passwordCost = 12
+
+// Status yang valid untuk semua koleksi user
+var validStatus = []string{"active", "passive", "inactive"}
+
+// Method HTTP yang boleh dipakai di permit
+var validMethod = []string{"GET", "POST", "PATCH", "PUT", "DELETE"}
+
+// Segmen key permit/format: huruf besar & angka saja
+var segmentRe = regexp.MustCompile(`^[A-Z0-9]+$`)
+
+// Hanya data yang tidak inactive yang dipakai untuk hak akses
+var notInactive = bson.M{"$ne": "inactive"}
+
+// Dummy hash dibuat sekali saja (bcrypt mahal), dipakai untuk menyamakan
+// waktu respon ketika username tidak ditemukan (mitigasi user enumeration)
+var dummyHash = sync.OnceValue(func() []byte {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("dummy-password"), passwordCost)
+	return hash
+})
+
+// Waktu sekarang dalam format yyyymmddhhmm
+func nowInt() int64 {
+	intTime, _ := strconv.ParseInt(time.Now().Format("200601021504"), 10, 64)
+	return intTime
+}
+
+// Ambil page & limit dari query dengan batas aman
+func pageLimit(c *gin.Context) (int, int) {
+	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if err != nil || page < 1 {
+		page = 1
+	}
+	limit, err := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	if err != nil || limit < 1 {
+		limit = 10
+	}
+	return page, min(limit, 100)
+}
+
+// notFoundOK: data kosong bukan error untuk daftar referensi
+func notFoundOK(err error) error {
+	if errors.Is(err, handler.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// roleAccess menghitung hak akses efektif sebuah role:
+//   - permits: key permit yang ada & aktif ("SUPER" dibiarkan apa adanya)
+//   - formats: key format yang ada & aktif
+//   - menus  : menu (dan sub) yang punya minimal satu permit
+func roleAccess(role mdlUsrconf.UserRoles) (permits, formats []string, menus []mdlUsrconf.UserMenuClaim, err error) {
+	super := slices.Contains(role.Permits, "SUPER")
+
+	// Permit -> menu/sub yang boleh dibuka
+	allowed := map[string][]string{}
+	if super {
+		permits = []string{"SUPER"}
+	} else {
+		rows, errPermit := GetPermits(bson.M{"key": bson.M{"$in": role.Permits}, "status": notInactive}, nil, 0, 0)
+		if errPermit = notFoundOK(errPermit); errPermit != nil {
+			return nil, nil, nil, errPermit
+		}
+		permits = []string{}
+		for _, p := range rows.Data {
+			permits = append(permits, p.Key)
+			if !slices.Contains(allowed[p.Menu], p.Sub) {
+				allowed[p.Menu] = append(allowed[p.Menu], p.Sub)
+			}
+		}
+	}
+
+	// Format
+	if slices.Contains(role.Formats, "SUPER") {
+		formats = []string{"SUPER"}
+	} else {
+		formats, err = GetKeyFormats(bson.M{"key": bson.M{"$in": role.Formats}, "status": notInactive})
+		if err = notFoundOK(err); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+
+	// Menu urut sesuai sequence
+	rows, err := GetMenus(bson.M{"status": notInactive}, bson.D{{Key: "sequence", Value: 1}}, 0, 0)
+	if err = notFoundOK(err); err != nil {
+		return nil, nil, nil, err
+	}
+	menus = []mdlUsrconf.UserMenuClaim{}
+	for _, m := range rows.Data {
+		subs, has := allowed[m.Key]
+		if !super && !has {
+			continue
+		}
+		claim := mdlUsrconf.UserMenuClaim{Key: m.Key, Title: m.Title, Detail: m.Detail,
+			Description: m.Description, Path: m.Path, Icon: m.Icon, Subs: []string{}}
+		for _, s := range m.Sub {
+			if super || slices.Contains(subs, s.Key) {
+				claim.Subs = append(claim.Subs, s.Key)
+			}
+		}
+		menus = append(menus, claim)
+	}
+	return permits, formats, menus, nil
+}
+
+// Buat token access & refresh untuk user, dipakai login dan refresh
+func issueTokens(c *gin.Context, user mdlUsrconf.UserAccounts) {
+
+	// Get spesific database role
+	roles, err := GetRoles(bson.M{"key": user.Role}, nil, 1, 1)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
+		return
+	}
+	role := roles.Data[0]
+	if role.Status == "inactive" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "role tidak aktif"})
+		return
+	}
+
+	// Hak akses efektif
+	permits, formats, menus, err := roleAccess(role)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "access not available"})
+		return
+	}
+	role.Permits = permits
+	role.Formats = formats
+
+	// Generate Access Token
+	accessToken, err := utlUsrconf.GenerateJWTAccess(user, role, menus, accessTokenTTL, handler.JWTaccess)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
+		return
+	}
+
+	// Generate Refresh Token
+	refreshToken, err := utlUsrconf.GenerateJWTRefresh(user, refreshTokenTTL, handler.JWTrefresh)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
+		return
+	}
+
+	// Return final token
+	c.JSON(http.StatusOK, mdlUsrconf.UserToken{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		ExpiresIn:    int(accessTokenTTL.Seconds()),
+	})
+}
+
 // Login
 func Login(c *gin.Context) {
 	var input mdlUsrconf.UserLogin
-	if err := c.ShouldBindJSON(&input); err != nil {
+	if err := c.ShouldBindJSON(&input); err != nil || input.Username == "" || input.Password == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "input tidak valid"})
 		return
 	}
@@ -26,9 +188,8 @@ func Login(c *gin.Context) {
 	findAccount := bson.M{"username": input.Username, "status": bson.M{"$in": []string{"active", "passive"}}}
 	accounts, errAccounts := GetAccounts(findAccount, nil, 1, 1)
 	if errAccounts != nil {
-		if errAccounts.Error() == "data not found" {
-			dummyHash, _ := bcrypt.GenerateFromPassword([]byte("dummy"), bcrypt.DefaultCost)
-			utlUsrconf.CompareHash(input.Password, string(dummyHash))
+		if errors.Is(errAccounts, handler.ErrNotFound) {
+			utlUsrconf.CompareHash(input.Password, string(dummyHash()))
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "username atau password salah"})
 			return
 		}
@@ -42,75 +203,14 @@ func Login(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "username atau password salah"})
 		return
 	}
-
-	// Get spesific database role
-	findRole := bson.M{"rolekey": user.Role}
-	roles, err := GetRoles(findRole, nil, 1, 1)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
-		return
-	}
-	role := roles.Data[0]
-
-	// If super format
-	if slices.Contains(role.Formats, "SUPER") {
-		Formats, err := GetKeyFormats(bson.M{}, bson.D{{Key: "formatkey", Value: -1}}, 0, 0)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
-			return
-		}
-		role.Formats = Formats
-	}
-
-	// If super Permits
-	if slices.Contains(role.Permits, "SUPER") {
-		Permits, err := GetKeyPermits(bson.M{}, bson.D{{Key: "permitkey", Value: -1}}, 0, 0)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Permit not available"})
-			return
-		}
-		role.Permits = Permits
-	}
-
-	// Get screen
-	findScreens := bson.M{"screenkey": bson.M{"$in": role.Screens}}
-	if slices.Contains(role.Screens, "SUPER") {
-		findScreens = bson.M{}
-	}
-	Screens, err := GetScreens(findScreens, bson.D{{Key: "sequence", Value: -1}}, 0, 0)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Screen not available"})
-		return
-	}
-
-	// Generate Access Token
-	const accessTokenTTL = 15 * time.Minute
-	accessToken, err := utlUsrconf.GenerateJWTAccess(user, role, Screens.Data, accessTokenTTL, handler.JWTaccess)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
-		return
-	}
-
-	// Generate Refresh Token
-	const refreshTokenTTL = 7 * 24 * time.Hour
-	refreshToken, err := utlUsrconf.GenerateJWTRefresh(user, role, Screens.Data, refreshTokenTTL, handler.JWTrefresh)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
-		return
-	}
-
-	// Return final token
-	c.JSON(http.StatusOK, mdlUsrconf.UserToken{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		ExpiresIn:    int(accessTokenTTL.Seconds()),
-	})
+	upgradeHash(user.Username, user.HashPassword, input.Password)
+	issueTokens(c, user)
 }
 
 // Refresh
 func Refresh(c *gin.Context) {
 	var input mdlUsrconf.UserRefresh
-	if err := c.ShouldBindJSON(&input); err != nil {
+	if err := c.ShouldBindJSON(&input); err != nil || input.RefreshToken == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "input tidak valid"})
 		return
 	}
@@ -122,126 +222,57 @@ func Refresh(c *gin.Context) {
 		return
 	}
 
-	// Cek Accounts
+	// Cek Accounts (user yang sudah di-nonaktifkan tidak bisa refresh lagi)
 	findAccount := bson.M{"username": claim.Username, "status": bson.M{"$in": []string{"active", "passive"}}}
 	accounts, err := GetAccounts(findAccount, nil, 1, 1)
-	if err != nil || len(accounts.Data) == 0 {
+	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not available"})
 		return
 	}
-	user := accounts.Data[0]
-
-	// Get spesific database role
-	findRoles := bson.M{"rolekey": user.Role}
-	roles, err := GetRoles(findRoles, nil, 1, 1)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
-		return
-	}
-	role := roles.Data[0]
-
-	// If super format
-	if slices.Contains(role.Formats, "SUPER") {
-		Formats, err := GetKeyFormats(bson.M{}, bson.D{{Key: "formatkey", Value: -1}}, 0, 0)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
-			return
-		}
-		role.Formats = Formats
-	}
-
-	// If super Permits
-	if slices.Contains(role.Permits, "SUPER") {
-		Permits, err := GetKeyPermits(bson.M{}, bson.D{{Key: "permitkey", Value: -1}}, 0, 0)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Permit not available"})
-			return
-		}
-		role.Permits = Permits
-	}
-
-	// Get screen
-	findScreens := bson.M{"screenkey": bson.M{"$in": role.Screens}}
-	if slices.Contains(role.Screens, "SUPER") {
-		findScreens = bson.M{}
-	}
-	Screens, err := GetScreens(findScreens, bson.D{{Key: "sequence", Value: -1}}, 0, 0)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Screen not available"})
-		return
-	}
-
-	// Generate Access Token
-	const accessTokenTTL = 15 * time.Minute
-	accessToken, err := utlUsrconf.GenerateJWTAccess(user, role, Screens.Data, accessTokenTTL, handler.JWTaccess)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
-		return
-	}
-
-	// Generate Refresh Token
-	const refreshTokenTTL = 7 * 24 * time.Hour
-	refreshToken, err := utlUsrconf.GenerateJWTRefresh(user, role, Screens.Data, refreshTokenTTL, handler.JWTrefresh)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
-		return
-	}
-
-	// Return final token
-	c.JSON(http.StatusOK, mdlUsrconf.UserToken{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		ExpiresIn:    int(accessTokenTTL.Seconds()),
-	})
+	issueTokens(c, accounts.Data[0])
 }
 
-// User information
+// User information: detail permit, format, dan filter milik user login
 func Info(c *gin.Context) {
-	claimRaw, exists := c.Get("claims")
-	if !exists {
+	claimFmt, ok := handler.GetClaims(c)
+	if !ok {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses token ditolak"})
 		return
 	}
-	claimFmt, ok := claimRaw.(*mdlUsrconf.UserJWT)
-	if !ok {
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses token ditolak"})
-	}
-
-	// Get role
 	finalResp := mdlUsrconf.UserCaps{Role: claimFmt.Role}
 
 	// Get permits
-	findPermits := bson.M{"permitkey": bson.M{"$in": claimFmt.PermitKey}}
+	findPermits := bson.M{"key": bson.M{"$in": claimFmt.PermitKey}}
 	if slices.Contains(claimFmt.PermitKey, "SUPER") {
 		findPermits = bson.M{}
 	}
-	Permits, err := GetPermits(findPermits, bson.D{{Key: "permitkey", Value: -1}}, 0, 0)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Permit not available"})
+	permits, err := GetPermits(findPermits, bson.D{{Key: "menu", Value: 1}, {Key: "sub", Value: 1}, {Key: "key", Value: 1}}, 0, 0)
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "permit not available"})
 		return
 	}
-	finalResp.Permits = Permits.Data
+	finalResp.Permits = permits.Data
 
 	// Get Formats
-	findFormats := bson.M{"formatkey": bson.M{"$in": claimFmt.FormatKey}}
+	findFormats := bson.M{"key": bson.M{"$in": claimFmt.FormatKey}}
 	if slices.Contains(claimFmt.FormatKey, "SUPER") {
 		findFormats = bson.M{}
 	}
-	formats, err := GetFormats(findFormats, bson.D{{Key: "formatkey", Value: -1}}, 0, 0)
-	if err != nil {
+	formats, err := GetFormats(findFormats, bson.D{{Key: "key", Value: 1}}, 0, 0)
+	if err = notFoundOK(err); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "format not available"})
 		return
 	}
 	finalResp.Formats = formats.Data
 
 	// Get Filters
-	findRoles := bson.M{"rolekey": claimFmt.Role}
-	roles, err := GetRoles(findRoles, nil, 1, 1)
+	roles, err := GetRoles(bson.M{"key": claimFmt.Role}, nil, 1, 1)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
 		return
 	}
 	role := roles.Data[0]
+	finalResp.Title = role.Title
 	finalResp.Filters = role.Filters
 	if len(role.Filters) == 0 {
 		finalResp.Filters = []mdlUsrconf.UserRolesFilter{{Field: "All", Operator: "", Value: []string{""}}}
@@ -249,52 +280,45 @@ func Info(c *gin.Context) {
 
 	// Return success response
 	c.JSON(http.StatusOK, gin.H{"caps": finalResp})
+}
 
+// Bangun filter $or regex untuk beberapa field
+func searchOr(search string, fields ...string) bson.M {
+	if strings.TrimSpace(search) == "" {
+		return bson.M{}
+	}
+	regex := handler.SearchRegex(search)
+	or := make([]bson.M, 0, len(fields))
+	for _, f := range fields {
+		or = append(or, bson.M{f: regex})
+	}
+	return bson.M{"$or": or}
 }
 
 // Get users
 func Accounts(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	search := c.DefaultQuery("search", "")
-	slcAccounts, err := GetAccounts(bson.M{
-		"$or": []bson.M{
-			{"username": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"email": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"namefull": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"rolekey": bson.Regex{
-				Pattern: search,
-				Options: "i"}}},
-	}, bson.D{{Key: "username", Value: -1}}, page, limit)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
+	page, limit := pageLimit(c)
+	find := searchOr(c.Query("search"), "username", "email", "namefull", "role", "status")
+	slcAccounts, err := GetAccounts(find, bson.D{{Key: "username", Value: 1}}, page, limit)
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "account not available"})
 		return
+	}
+
+	// Jangan pernah kirim hash password ke client
+	for i := range slcAccounts.Data {
+		slcAccounts.Data[i].HashPassword = ""
 	}
 	c.JSON(http.StatusOK, gin.H{"accounts": slcAccounts})
 }
 
-// Get users
+// Get roles
 func Roles(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	search := c.DefaultQuery("search", "")
-	slcRoles, err := GetRoles(bson.M{
-		"$or": []bson.M{
-			{"rolekey": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"status": bson.Regex{
-				Pattern: search,
-				Options: "i"}}},
-	}, bson.D{{Key: "rolekey", Value: -1}}, page, limit)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
+	page, limit := pageLimit(c)
+	find := searchOr(c.Query("search"), "key", "title", "description", "status")
+	slcRoles, err := GetRoles(find, bson.D{{Key: "key", Value: 1}}, page, limit)
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"roles": slcRoles})
@@ -302,9 +326,9 @@ func Roles(c *gin.Context) {
 
 // Get key roles
 func KeyRoles(c *gin.Context) {
-	slcKeyRoles, err := GetKeyRoles(bson.M{}, bson.D{{Key: "rolekey", Value: -1}}, 0, 0)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
+	slcKeyRoles, err := GetKeyRoles(bson.M{})
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"keyroles": slcKeyRoles})
@@ -312,23 +336,11 @@ func KeyRoles(c *gin.Context) {
 
 // Get formats
 func Formats(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	search := c.DefaultQuery("search", "")
-	slcFormats, err := GetFormats(bson.M{
-		"$or": []bson.M{
-			{"formatkey": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"formatttl": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"status": bson.Regex{
-				Pattern: search,
-				Options: "i"}}},
-	}, bson.D{{Key: "formatkey", Value: -1}}, page, limit)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
+	page, limit := pageLimit(c)
+	find := searchOr(c.Query("search"), "key", "title", "menu", "sub", "module", "status")
+	slcFormats, err := GetFormats(find, bson.D{{Key: "key", Value: 1}}, page, limit)
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "format not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"formats": slcFormats})
@@ -336,9 +348,9 @@ func Formats(c *gin.Context) {
 
 // Get key formats
 func KeyFormats(c *gin.Context) {
-	slcKeyFormats, err := GetKeyFormats(bson.M{}, bson.D{{Key: "formatkey", Value: -1}}, 0, 0)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
+	slcKeyFormats, err := GetKeyFormats(bson.M{})
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "format not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"keyformats": slcKeyFormats})
@@ -346,23 +358,11 @@ func KeyFormats(c *gin.Context) {
 
 // Get permits
 func Permits(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	search := c.DefaultQuery("search", "")
-	slcPermits, err := GetPermits(bson.M{
-		"$or": []bson.M{
-			{"formatkey": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"endpoint": bson.Regex{
-				Pattern: search,
-				Options: "i"}},
-			{"status": bson.Regex{
-				Pattern: search,
-				Options: "i"}}},
-	}, bson.D{{Key: "permitkey", Value: -1}}, page, limit)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Permit not available"})
+	page, limit := pageLimit(c)
+	find := searchOr(c.Query("search"), "key", "title", "menu", "sub", "module", "action", "endpoint", "status")
+	slcPermits, err := GetPermits(find, bson.D{{Key: "menu", Value: 1}, {Key: "sub", Value: 1}, {Key: "key", Value: 1}}, page, limit)
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "permit not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"permits": slcPermits})
@@ -370,170 +370,359 @@ func Permits(c *gin.Context) {
 
 // Get key permits
 func KeyPermits(c *gin.Context) {
-	slcKeyPermits, err := GetKeyPermits(bson.M{}, bson.D{{Key: "permitkey", Value: -1}}, 0, 0)
-	if err != nil {
+	slcKeyPermits, err := GetKeyPermits(bson.M{})
+	if err = notFoundOK(err); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "permit not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"keypermits": slcKeyPermits})
 }
 
+// Get menus (untuk pilihan menu/sub di form permit & format)
+func Menus(c *gin.Context) {
+	slcMenus, err := GetMenus(bson.M{}, bson.D{{Key: "sequence", Value: 1}}, 0, 0)
+	if err = notFoundOK(err); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "menu not available"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"menus": slcMenus.Data})
+}
+
+// Validasi status, kosong diperbolehkan (pakai default)
+func statusValid(status string) bool {
+	return status == "" || slices.Contains(validStatus, status)
+}
+
+// Cek apakah data sudah ada. Return (exist, error database)
+func exists[T any](getter func(bson.M, bson.D, int, int) (T, error), find bson.M) (bool, error) {
+	_, err := getter(find, nil, 1, 1)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, handler.ErrNotFound) {
+		return false, nil
+	}
+	return false, err
+}
+
+// Semua key (selain "SUPER") harus ada di koleksi. Return key yang tidak ada.
+func missingKeys(getKeys func(bson.M) ([]string, error), keys []string) ([]string, error) {
+	want := []string{}
+	for _, k := range keys {
+		if k != "SUPER" && !slices.Contains(want, k) {
+			want = append(want, k)
+		}
+	}
+	if len(want) == 0 {
+		return nil, nil
+	}
+	found, err := getKeys(bson.M{"key": bson.M{"$in": want}})
+	if err = notFoundOK(err); err != nil {
+		return nil, err
+	}
+	missing := []string{}
+	for _, k := range want {
+		if !slices.Contains(found, k) {
+			missing = append(missing, k)
+		}
+	}
+	return missing, nil
+}
+
+// Rapikan & validasi role. Return pesan error untuk client ("" = valid).
+func checkRole(role *mdlUsrconf.UserRoles) (string, error) {
+	role.Key = strings.TrimSpace(role.Key)
+	role.Title = strings.TrimSpace(role.Title)
+	role.Description = strings.TrimSpace(role.Description)
+	if role.Key == "" || role.Title == "" || len(role.Permits) == 0 || !statusValid(role.Status) {
+		return "key, title, dan permits wajib diisi", nil
+	}
+	if role.Formats == nil {
+		role.Formats = []string{}
+	}
+	if role.Filters == nil {
+		role.Filters = []mdlUsrconf.UserRolesFilter{}
+	}
+	for _, f := range role.Filters {
+		if strings.TrimSpace(f.Field) == "" || !slices.Contains([]string{"in", "out"}, f.Operator) || len(f.Value) == 0 {
+			return "filter tidak valid (field, operator in/out, value wajib)", nil
+		}
+	}
+	missing, err := missingKeys(GetKeyPermits, role.Permits)
+	if err != nil {
+		return "", err
+	}
+	if len(missing) > 0 {
+		return "permit tidak ada: " + strings.Join(missing, ", "), nil
+	}
+	missing, err = missingKeys(GetKeyFormats, role.Formats)
+	if err != nil {
+		return "", err
+	}
+	if len(missing) > 0 {
+		return "format tidak ada: " + strings.Join(missing, ", "), nil
+	}
+	return "", nil
+}
+
+// Menu & sub harus terdaftar di user_menu
+func menuSubExists(menu, sub string) (bool, error) {
+	return exists(GetMenus, bson.M{"key": menu, "sub.key": sub})
+}
+
+// Rapikan & validasi permit, key dan endpoint dibentuk dari segmennya.
+func checkPermit(permit *mdlUsrconf.UserPermits) (string, error) {
+	up := func(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
+	permit.Menu, permit.Sub, permit.Module, permit.Action, permit.Method =
+		up(permit.Menu), up(permit.Sub), up(permit.Module), up(permit.Action), up(permit.Method)
+	permit.Title = strings.TrimSpace(permit.Title)
+	for _, seg := range []string{permit.Menu, permit.Sub, permit.Module, permit.Action} {
+		if !segmentRe.MatchString(seg) {
+			return "menu, sub, module, action wajib diisi (huruf besar/angka)", nil
+		}
+	}
+	if !slices.Contains(validMethod, permit.Method) || permit.Title == "" || !statusValid(permit.Status) {
+		return "method dan title wajib diisi", nil
+	}
+	ok, err := menuSubExists(permit.Menu, permit.Sub)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "menu/sub tidak terdaftar", nil
+	}
+	permit.Key = strings.Join([]string{"PMT", permit.Menu, permit.Method, permit.Sub, permit.Module, permit.Action}, "_")
+	permit.Endpoint = strings.TrimSpace(permit.Endpoint)
+	if permit.Endpoint == "" {
+		permit.Endpoint = "/icda/v1/" + strings.ToLower(permit.Menu) + "/" +
+			strings.ToLower(permit.Sub+"-"+permit.Module+"-"+permit.Action)
+	}
+	return "", nil
+}
+
+// Rapikan & validasi format
+func checkFormat(format *mdlUsrconf.UserFormats) (string, error) {
+	up := func(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
+	format.Key = strings.TrimSpace(format.Key)
+	format.Title = strings.TrimSpace(format.Title)
+	format.Menu, format.Sub, format.Module = up(format.Menu), up(format.Sub), up(format.Module)
+	fields := []string{}
+	for _, f := range format.Fields {
+		if f = strings.TrimSpace(f); f != "" && !slices.Contains(fields, f) {
+			fields = append(fields, f)
+		}
+	}
+	format.Fields = fields
+	if format.Key == "" || format.Title == "" || len(format.Fields) == 0 ||
+		!segmentRe.MatchString(format.Module) || !statusValid(format.Status) {
+		return "key, title, menu, sub, module, dan fields wajib diisi", nil
+	}
+	ok, err := menuSubExists(format.Menu, format.Sub)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "menu/sub tidak terdaftar", nil
+	}
+	return "", nil
+}
+
 // Post Create user
 func Create(c *gin.Context) {
 	db := c.Param("db")
-	rawTime := time.Now()
-	intTime, _ := strconv.Atoi(rawTime.Format("200601021504"))
+	intTime := nowInt()
+	invalid := gin.H{"error": "invalid payload"}
+	dbError := gin.H{"error": "server not available"}
 
 	// Get database from URL parameter
-	switch c.Param("db") {
+	switch db {
 	case "account":
 
 		// Bind JSON input
-		var jsonInput = mdlUsrconf.UserAccounts{Status: "passive"}
+		var jsonInput mdlUsrconf.UserAccounts
 		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+			c.JSON(http.StatusBadRequest, invalid)
+			return
+		}
+		jsonInput.Username = strings.TrimSpace(jsonInput.Username)
+		jsonInput.Email = strings.ToLower(strings.TrimSpace(jsonInput.Email))
+		if jsonInput.Username == "" || jsonInput.HashPassword == "" || jsonInput.Role == "" || !statusValid(jsonInput.Status) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "username, password, role wajib diisi"})
+			return
+		}
+		if jsonInput.Status == "" {
+			jsonInput.Status = "passive"
+		}
+
+		// Cek duplikat
+		isExist, err := exists(GetAccounts, bson.M{"username": jsonInput.Username})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
+			return
+		}
+		if isExist {
+			c.JSON(http.StatusConflict, gin.H{"error": "username exist"})
 			return
 		}
 
-		// Get Accounts
-		findFmt := bson.M{"username": jsonInput.Username}
-		_, errFind := GetAccounts(findFmt, nil, 1, 1)
-		if errFind == nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "Username exist"})
+		// Role harus ada
+		roleExist, err := exists(GetRoles, bson.M{"key": jsonInput.Role})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
+			return
+		}
+		if !roleExist {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "role not exist"})
 			return
 		}
 
 		// hash password
-		hashed, err := bcrypt.GenerateFromPassword([]byte(jsonInput.HashPassword), bcrypt.DefaultCost)
+		hashed, err := bcrypt.GenerateFromPassword([]byte(jsonInput.HashPassword), passwordCost)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Password failed"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "password tidak valid (maks 72 byte)"})
 			return
 		}
 		jsonInput.HashPassword = string(hashed)
-
-		// Created and updated Time
-		jsonInput.Created = int64(intTime)
-		jsonInput.Updated = int64(intTime)
-
-		// Push db
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"username": jsonInput.Username})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		jsonInput.Created = intTime
+		jsonInput.Updated = intTime
+		if err := handler.PushDB(jsonInput, "user_account", bson.M{"username": jsonInput.Username}); err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
 			return
 		}
 
 	case "role":
-
-		// Bind JSON input
 		var jsonInput mdlUsrconf.UserRoles
 		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
-
-		// Get Role
-		findRoles := bson.M{"rolekey": jsonInput.RoleKey}
-		_, errFind := GetRoles(findRoles, nil, 1, 1)
-		if errFind == nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "Role exist"})
+		msg, err := checkRole(&jsonInput)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
 			return
 		}
-
-		// Get Permits for screen
-		if slices.Contains(jsonInput.Permits, "SUPER") {
-			jsonInput.Screens = []string{"SUPER"}
-		} else {
-			findPermits := bson.M{"permitkey": bson.M{"$in": jsonInput.Permits}}
-			permits, errPermits := GetPermits(findPermits, bson.D{{Key: "permitkey", Value: -1}}, 0, 0)
-			if errPermits != nil {
-				c.JSON(http.StatusConflict, gin.H{"error": "Permit not exist"})
-				return
-			}
-			for _, permit := range permits.Data {
-				if !slices.Contains(jsonInput.Screens, permit.Screen) {
-					jsonInput.Screens = append(jsonInput.Screens, permit.Screen)
-				}
-			}
+		if msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		if jsonInput.Status == "" {
+			jsonInput.Status = "active"
 		}
 
-		// Created and updated Time
-		jsonInput.Created = int64(intTime)
-		jsonInput.Updated = int64(intTime)
-
-		// Push db
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"rolekey": jsonInput.RoleKey})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		// Cek duplikat
+		isExist, err := exists(GetRoles, bson.M{"key": jsonInput.Key})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
+			return
+		}
+		if isExist {
+			c.JSON(http.StatusConflict, gin.H{"error": "role exist"})
+			return
+		}
+		jsonInput.Created = intTime
+		jsonInput.Updated = intTime
+		if err := handler.PushDB(jsonInput, "user_role", bson.M{"key": jsonInput.Key}); err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
 			return
 		}
 
 	case "format":
-
-		// Bind JSON input
 		var jsonInput mdlUsrconf.UserFormats
 		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
-
-		// Get formats
-		findFormats := bson.M{"formatkey": jsonInput.FormatKey}
-		_, errFind := GetFormats(findFormats, nil, 1, 1)
-		if errFind == nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "Format exist"})
+		msg, err := checkFormat(&jsonInput)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
 			return
 		}
+		if msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		if jsonInput.Status == "" {
+			jsonInput.Status = "active"
+		}
 
-		// Created and updated Time
-		jsonInput.Created = int64(intTime)
-		jsonInput.Updated = int64(intTime)
-
-		// Push account
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"formatkey": jsonInput.FormatKey})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		// Cek duplikat
+		isExist, err := exists(GetFormats, bson.M{"key": jsonInput.Key})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
+			return
+		}
+		if isExist {
+			c.JSON(http.StatusConflict, gin.H{"error": "format exist"})
+			return
+		}
+		jsonInput.Created = intTime
+		jsonInput.Updated = intTime
+		if err := handler.PushDB(jsonInput, "user_format", bson.M{"key": jsonInput.Key}); err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
 			return
 		}
 
 	case "permit":
-
-		// Bind JSON input
 		var jsonInput mdlUsrconf.UserPermits
 		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
-
-		// Get permitss
-		findPermits := bson.M{"permitkey": jsonInput.PermitKey}
-		_, errFind := GetPermits(findPermits, nil, 1, 1)
-		if errFind == nil {
-			c.JSON(http.StatusConflict, gin.H{"error": "Permit exist"})
+		msg, err := checkPermit(&jsonInput)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
 			return
 		}
+		if msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		if jsonInput.Status == "" {
+			jsonInput.Status = "active"
+		}
 
-		// Created and updated Time
-		jsonInput.Created = int64(intTime)
-		jsonInput.Updated = int64(intTime)
-
-		// Push account
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"permitkey": jsonInput.PermitKey})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		// Cek duplikat
+		isExist, err := exists(GetPermits, bson.M{"key": jsonInput.Key})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
+			return
+		}
+		if isExist {
+			c.JSON(http.StatusConflict, gin.H{"error": "permit exist: " + jsonInput.Key})
+			return
+		}
+		jsonInput.Created = intTime
+		jsonInput.Updated = intTime
+		if err := handler.PushDB(jsonInput, "user_permit", bson.M{"key": jsonInput.Key}); err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
 			return
 		}
 
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "no database found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "no database found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": "Success"})
 }
 
-// Post Create user
+// Respon standar hasil UpdateDB
+func updateResult(c *gin.Context, err error) bool {
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, handler.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "data not found"})
+		return false
+	}
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "server not available"})
+	return false
+}
+
+// Patch update user. Key setiap data tidak bisa diubah.
 func Update(c *gin.Context) {
-	rawTime := time.Now()
-	intTime, _ := strconv.Atoi(rawTime.Format("200601021504"))
+	intTime := nowInt()
+	invalid := gin.H{"error": "invalid payload"}
+	dbError := gin.H{"error": "server not available"}
 
 	// Get database from URL parameter
 	db := c.Param("db")
@@ -542,108 +731,116 @@ func Update(c *gin.Context) {
 
 		// Bind JSON input
 		var jsonInput mdlUsrconf.UserAccounts
-		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+		if err := c.ShouldBindJSON(&jsonInput); err != nil || jsonInput.Username == "" || !statusValid(jsonInput.Status) {
+			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
+		jsonInput.Email = strings.ToLower(strings.TrimSpace(jsonInput.Email))
 
-		// hash password
+		// Role harus ada kalau diubah
+		if jsonInput.Role != "" {
+			roleExist, err := exists(GetRoles, bson.M{"key": jsonInput.Role})
+			if err != nil || !roleExist {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "role not exist"})
+				return
+			}
+		}
+
+		// hash password (kosong = tidak diubah)
 		if jsonInput.HashPassword != "" {
-			hashed, err := bcrypt.GenerateFromPassword([]byte(jsonInput.HashPassword), bcrypt.DefaultCost)
+			hashed, err := bcrypt.GenerateFromPassword([]byte(jsonInput.HashPassword), passwordCost)
 			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Password failed"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "password tidak valid (maks 72 byte)"})
 				return
 			}
 			jsonInput.HashPassword = string(hashed)
 		}
-
-		// Created and updated Time
-		jsonInput.Updated = int64(intTime)
-
-		// Push db
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"username": jsonInput.Username})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		jsonInput.Created = 0
+		jsonInput.Updated = intTime
+		if !updateResult(c, handler.UpdateDB(jsonInput, "user_account", bson.M{"username": jsonInput.Username})) {
 			return
 		}
 
 	case "role":
-
-		// Bind JSON input
 		var jsonInput mdlUsrconf.UserRoles
 		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
-
-		// Get Permits for screen
-		if slices.Contains(jsonInput.Permits, "SUPER") {
-			jsonInput.Screens = []string{"SUPER"}
-		} else {
-			findPermits := bson.M{"permitkey": bson.M{"$in": jsonInput.Permits}}
-			permits, errPermits := GetPermits(findPermits, bson.D{{Key: "permitkey", Value: -1}}, 0, 0)
-			if errPermits != nil {
-				c.JSON(http.StatusConflict, gin.H{"error": "Permit not exist"})
-				return
-			}
-			for _, permit := range permits.Data {
-				if !slices.Contains(jsonInput.Screens, permit.Screen) {
-					jsonInput.Screens = append(jsonInput.Screens, permit.Screen)
-				}
-			}
+		msg, err := checkRole(&jsonInput)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
+			return
 		}
-
-		// Created and updated Time
-		jsonInput.Updated = int64(intTime)
-
-		// Push db
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"rolekey": jsonInput.RoleKey})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		if msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		jsonInput.Created = 0
+		jsonInput.Updated = intTime
+		if !updateResult(c, handler.UpdateDB(jsonInput, "user_role", bson.M{"key": jsonInput.Key})) {
 			return
 		}
 
 	case "format":
-
-		// Bind JSON input
 		var jsonInput mdlUsrconf.UserFormats
 		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
-
-		// Created and updated Time
-		jsonInput.Updated = int64(intTime)
-
-		// Push account
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"formatkey": jsonInput.FormatKey})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		msg, err := checkFormat(&jsonInput)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dbError)
+			return
+		}
+		if msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+			return
+		}
+		jsonInput.Created = 0
+		jsonInput.Updated = intTime
+		if !updateResult(c, handler.UpdateDB(jsonInput, "user_format", bson.M{"key": jsonInput.Key})) {
 			return
 		}
 
 	case "permit":
-
-		// Bind JSON input
+		// Segmen permit membentuk key-nya, jadi yang bisa diubah hanya
+		// title, endpoint, dan status.
 		var jsonInput mdlUsrconf.UserPermits
-		if err := c.ShouldBindJSON(&jsonInput); err != nil {
-			c.JSON(http.StatusBadRequest, "Invalid payload")
+		if err := c.ShouldBindJSON(&jsonInput); err != nil || jsonInput.Key == "" || !statusValid(jsonInput.Status) {
+			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
-
-		// Created and updated Time
-		jsonInput.Updated = int64(intTime)
-
-		// Push account
-		errPush := handler.PushDB(jsonInput, "user_"+db, bson.M{"permitkey": jsonInput.PermitKey})
-		if errPush != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": errPush.Error()})
+		update := mdlUsrconf.UserPermits{
+			Title:    strings.TrimSpace(jsonInput.Title),
+			Endpoint: strings.TrimSpace(jsonInput.Endpoint),
+			Status:   jsonInput.Status,
+			Updated:  intTime,
+		}
+		if !updateResult(c, handler.UpdateDB(update, "user_permit", bson.M{"key": jsonInput.Key})) {
 			return
 		}
 
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "no database found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "no database found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": "Success"})
+}
+
+// upgradeHash mengganti hash dengan cost lebih rendah dari passwordCost
+// (mis. hasil migrasi sistem lama). Gagal di sini tidak menggagalkan login.
+func upgradeHash(username, hash, password string) {
+	cost, err := bcrypt.Cost([]byte(hash))
+	if err != nil || cost >= passwordCost {
+		return
+	}
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), passwordCost)
+	if err != nil {
+		return
+	}
+	update := bson.M{"password": string(hashed), "updated": nowInt()}
+	if err := handler.UpdateDB(update, "user_account", bson.M{"username": username}); err != nil {
+		log.Printf("upgrade hash %s gagal: %v", username, err)
+	}
 }

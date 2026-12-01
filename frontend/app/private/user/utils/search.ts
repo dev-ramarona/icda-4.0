@@ -18,3 +18,10 @@ export function ContainsSearch(data: any, search: string): boolean {
 
   return false;
 }
+
+// Pilihan "MENU/SUB" dari user_menu, mis. "FLIGHT/REVENUE"
+export function menuSubOptions(
+  menus: { key: string; sub?: { key: string }[] }[],
+) {
+  return menus.flatMap((m) => (m.sub ?? []).map((s) => `${m.key}/${s.key}`));
+}

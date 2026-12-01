@@ -4,10 +4,12 @@ import (
 	modelFlight "backend/main/flight_data/models"
 	modelUser "backend/main/user/models"
 	handlerPublic "backend/public/handlers"
-	"fmt"
+	"errors"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -15,53 +17,76 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-// Initial data flight
-func Initials(c *gin.Context) {
-
-	// Get spesific database role
-	claimsRaw, exists := c.Get("claims")
-	claimFmt := claimsRaw.(*modelUser.UserJWT)
-	if !exists {
+// Ambil role user dari token lalu bangun filter mongo sesuai role.
+// Return false kalau sudah menulis response error.
+func roleFilter(c *gin.Context) (bson.M, bool) {
+	claimFmt, ok := handlerPublic.GetClaims(c)
+	if !ok {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
-		return
+		return nil, false
 	}
-
-	// get roles
-	pipeline := mongo.Pipeline{{{Key: "$match", Value: bson.M{"rolekey": claimFmt.Role}}}}
+	pipeline := mongo.Pipeline{{{Key: "$match", Value: bson.M{"key": claimFmt.Role}}}}
 	roles, err := handlerPublic.GetPagedata[modelUser.UserRoles]("user_role", pipeline, 1, 1)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
-		return
+		return nil, false
 	}
-	role := roles.Data[0]
+	return handlerPublic.RoleFilter(roles.Data[0].Filters, bson.M{}), true
+}
 
-	// Filter
-	findBsonm := bson.M{}
-	for _, v := range role.Filters {
-		if v.Field != "all" {
-			findBsonm[v.Field] = bson.M{"$in": v.Value}
-			if v.Operator == "out" {
-				findBsonm[v.Field] = bson.M{"$nin": v.Value}
-			}
-		}
+// Ubah tanggal "2006-01-02" menjadi int32 format yymmdd (format date_operating di DB)
+func parseDateOperating(value string) (int32, time.Time, error) {
+	parsed, err := time.Parse("2006-01-02", value)
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	intDate, _ := strconv.Atoi(parsed.Format("060102"))
+	return int32(intDate), parsed, nil
+}
+
+// Pembagian aman, hasil 0 kalau pembagi 0 (NaN/Inf tidak bisa di-encode JSON)
+func safeDiv(a, b float64) float64 {
+	if b == 0 {
+		return 0
+	}
+	return a / b
+}
+
+// Round ke n digit desimal
+func round(v float64, digit int) float64 {
+	p := math.Pow(10, float64(digit))
+	return math.Round(v*p) / p
+}
+
+// Initial data flight
+func Initials(c *gin.Context) {
+
+	// Filter berdasarkan role
+	findBsonm, ok := roleFilter(c)
+	if !ok {
+		return
 	}
 
 	// get initial
 	slcInitials, err := GetInitial(findBsonm, bson.D{{Key: "primary_key", Value: -1}}, 1, 0)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "initial data not available"})
 		return
 	}
 	slcAirlines := []string{}
 	for _, val := range slcInitials.Data[0].Airlines {
-		slcAirlines = append(slcAirlines, val.ID)
+		if val.ID != "" {
+			slcAirlines = append(slcAirlines, val.ID)
+		}
 	}
 	slcRegions := []string{}
 	if len(findBsonm) == 0 {
 		slcRegions = append(slcRegions, "All Region")
 	}
 	for _, val := range slcInitials.Data[0].Regions {
-		slcRegions = append(slcRegions, val.ID)
+		if val.ID != "" {
+			slcRegions = append(slcRegions, val.ID)
+		}
 	}
 	slcDatesOfTravel := []int32{}
 	for _, val := range slcInitials.Data[0].Dates {
@@ -70,45 +95,38 @@ func Initials(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"airlines": slcAirlines, "regions": slcRegions, "dates": slcDatesOfTravel})
 }
 
-// Initial data flight
+// Insight data flight
 func Insight(c *gin.Context) {
 
-	// Get spesific database role
-	claimsRaw, exists := c.Get("claims")
-	claimFmt := claimsRaw.(*modelUser.UserJWT)
-	if !exists {
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
+	// Filter berdasarkan role
+	findGeneral, ok := roleFilter(c)
+	if !ok {
 		return
 	}
-
-	// get roles
-	pipeline := mongo.Pipeline{{{Key: "$match", Value: bson.M{"rolekey": claimFmt.Role}}}}
-	roles, err := handlerPublic.GetPagedata[modelUser.UserRoles]("user_role", pipeline, 1, 1)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
-		return
-	}
-	role := roles.Data[0]
 
 	// Get query
 	dateOfTravel := c.Query("date_operating")
 	if dateOfTravel == "" {
 		dateOfTravel = time.Now().Format("2006-01-02")
 	}
-	rawDateOfTravel, _ := time.Parse("2006-01-02", dateOfTravel)
-	nowDateOfTravel, _ := strconv.Atoi(rawDateOfTravel.Format("060102"))
-	minDateOfTravel := rawDateOfTravel.AddDate(0, 0, -31).Format("060102")
-	prvDateOfTravel, _ := strconv.Atoi(minDateOfTravel)
+	nowDateOfTravel, rawDateOfTravel, err := parseDateOperating(dateOfTravel)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "format date_operating harus YYYY-MM-DD"})
+		return
+	}
+	prvDateOfTravel, _ := strconv.Atoi(rawDateOfTravel.AddDate(0, 0, -31).Format("060102"))
 
 	// Spesific date and rev
 	findSpesific := bson.M{}
 	findDate := bson.M{"date_operating": bson.D{
 		{Key: "$gt", Value: int32(prvDateOfTravel)},
-		{Key: "$lte", Value: int32(nowDateOfTravel)}}}
+		{Key: "$lte", Value: nowDateOfTravel}}}
 	findDate["total_revenue"] = bson.D{{Key: "$gt", Value: 0}}
 	findSpesific["find_date"] = findDate
+	// Batasi 31 hari di awal pipeline (memakai field lama, sebelum proyeksi)
+	findGeneral["date_operating"] = findDate["date_operating"]
 	findSpesific["find_last_date"] = bson.D{{Key: "$eq",
-		Value: bson.A{"$date_operating", int32(nowDateOfTravel)}}}
+		Value: bson.A{"$date_operating", nowDateOfTravel}}}
 
 	// Spesific Top and bottom
 	topbot := c.Query("topbot")        // "top" (default) | "bottom"
@@ -121,7 +139,7 @@ func Insight(c *gin.Context) {
 	}
 	suffix := "monthly"
 	if period == "daily" {
-		suffix = "daily" // field di pipeline memakai suffix _today
+		suffix = "daily"
 	}
 	if value != "rph" {
 		value = "score"
@@ -129,7 +147,6 @@ func Insight(c *gin.Context) {
 
 	var rankField string
 	sortDir := -1 // top = terbesar dulu
-
 	switch value {
 	case "rph":
 		rankField = "rph_" + suffix
@@ -150,94 +167,107 @@ func Insight(c *gin.Context) {
 	if value == "score" {
 		matchCond = append(matchCond, bson.E{Key: rankField, Value: bson.D{{Key: "$gt", Value: 0}}})
 	}
-
 	findSpesific["find_topbot"] = bson.D{{Key: "$match", Value: matchCond}}
 	findSpesific["sort_topbot"] = bson.D{{Key: "$sort", Value: bson.D{
 		{Key: rankField, Value: sortDir},
 		{Key: "flh_" + suffix, Value: -1}, // tie-breaker
 	}}}
 
-	// Filter general
-	findGeneral := bson.M{}
+	// Filter general. Filter role dipasang terakhir supaya query user
+	// tidak bisa menimpa batasan role.
 	if getQuery := c.Query("airline"); getQuery != "" {
-		findGeneral["airline_operating"] = getQuery
+		if _, locked := findGeneral["airline_operating"]; !locked {
+			findGeneral["airline_operating"] = getQuery
+		} else {
+			findGeneral["$and"] = bson.A{bson.M{"airline_operating": getQuery}}
+		}
 	}
 	if getQuery := c.Query("region"); getQuery != "" && getQuery != "All Region" {
-		findGeneral["region"] = getQuery
-	}
-	for _, v := range role.Filters {
-		if v.Field != "all" {
-			findGeneral[v.Field] = bson.M{"$in": v.Value}
-			if v.Operator == "out" {
-				findGeneral[v.Field] = bson.M{"$nin": v.Value}
-			}
+		if _, locked := findGeneral["region"]; !locked {
+			findGeneral["region"] = getQuery
+		} else {
+			and, _ := findGeneral["$and"].(bson.A)
+			findGeneral["$and"] = append(and, bson.M{"region": getQuery})
 		}
 	}
 
 	// get insight
-	slices, err := GetInsight(findGeneral, findSpesific, bson.D{}, 1, 0)
+	slcInsight, err := GetInsight(findGeneral, findSpesific, bson.D{}, 1, 0)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
-		fmt.Println(err)
+		log.Printf("insight gagal: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "insight not available"})
 		return
 	}
+	insight := slcInsight.Data[0]
 
-	// Trend insight and KPI insight
-	kpiInsight := modelFlight.FlightInsightKpi{}
-	kpiInsightPrev := modelFlight.FlightInsightKpiPrev{}
+	// Trend insight
 	trendInsight := []modelFlight.FlightInsightTrend{}
-	for idx, trend := range slices.Data[0].Trend {
+	for _, trend := range insight.Trend {
 		parseDate, _ := time.Parse("060102", strconv.Itoa(int(trend.Date)))
-		dot := parseDate.Format("02-Jan")
-		trend.Dot = dot
-		trend.Lf = math.Round(trend.Lf*1000) / 10
-		trend.Flh = math.Round(trend.Flh*100) / 100
-		trend.ProfitPrstnc = math.Round(trend.ProfitPrstnc*1000) / 10
+		trend.Dot = parseDate.Format("02-Jan")
+		trend.Lf = round(trend.Lf*100, 1)
+		trend.Flh = round(trend.Flh, 2)
+		trend.ProfitPrstnc = round(trend.ProfitPrstnc*100, 1)
 		trendInsight = append(trendInsight, trend)
+	}
 
-		// Kpi now
-		if idx+1 == len(slices.Data[0].Trend) {
-			kpiInsight = modelFlight.FlightInsightKpi{
-				Rph:    trend.Rph,
-				Rphprv: kpiInsightPrev.Rev / kpiInsightPrev.Flh,
-				Rpp:    trend.Rpp,
-				Rppprv: kpiInsightPrev.Rev / float64(kpiInsightPrev.Pax),
-				Pax:    trend.Pax,
-				Paxprv: int32(int(kpiInsightPrev.Pax) / (idx)),
-				Lf:     trend.Lf,
-				Lfprv:  int32(float64(kpiInsightPrev.Pax)/float64(kpiInsightPrev.Seat)*1000) / 10,
-				Flh:    trend.Flh,
-				Flhprv: kpiInsightPrev.Flh / float64(idx),
-			}
-			break
+	// KPI: hari terakhir dibanding rata-rata hari-hari sebelumnya
+	kpiInsight := modelFlight.FlightInsightKpi{}
+	if n := len(trendInsight); n > 0 {
+		last := trendInsight[n-1]
+		prev := modelFlight.FlightInsightKpiPrev{}
+		for _, trend := range trendInsight[:n-1] {
+			prev.Pax += trend.Pax
+			prev.Seat += trend.Seat
+			prev.Flh += trend.Flh
+			prev.Rev += trend.Rev
+			prev.Cost += trend.Cost
+			prev.Flight += trend.Flight
+			prev.ProfitFlight += trend.ProfitFlight
 		}
-
-		// Summaries prev data
-		kpiInsightPrev.Pax += trend.Pax
-		kpiInsightPrev.Seat += trend.Seat
-		kpiInsightPrev.Flh += trend.Flh
-		kpiInsightPrev.Rev += trend.Rev
+		prevDays := float64(n - 1)
+		kpiInsight = modelFlight.FlightInsightKpi{
+			Date:            last.Date,
+			Cph:             last.Cph,
+			Cphprv:          safeDiv(prev.Cost, prev.Flh),
+			Profit:          last.Profit,
+			Profitprv:       safeDiv(prev.Rev-prev.Cost, prevDays),
+			ProfitPrstnc:    last.ProfitPrstnc,
+			ProfitPrstncprv: round(safeDiv(float64(prev.ProfitFlight), float64(prev.Flight))*100, 1),
+			Flight:          last.Flight,
+			Flightprv:       int32(math.Round(safeDiv(float64(prev.Flight), prevDays))),
+			Rph:    last.Rph,
+			Rphprv: safeDiv(prev.Rev, prev.Flh),
+			Rpp:    last.Rpp,
+			Rppprv: safeDiv(prev.Rev, float64(prev.Pax)),
+			Pax:    last.Pax,
+			Paxprv: int32(math.Round(safeDiv(float64(prev.Pax), prevDays))),
+			Lf:     last.Lf,
+			Lfprv:  round(safeDiv(float64(prev.Pax), float64(prev.Seat))*100, 1),
+			Flh:    last.Flh,
+			Flhprv: round(safeDiv(prev.Flh, prevDays), 2),
+		}
 	}
 
 	// Trend Top bottom
 	topbotInsight := []modelFlight.FlightInsightTopbot{}
-	for _, topbot := range slices.Data[0].Topbot {
-		topbot.LfMonthly = math.Round(topbot.LfMonthly*1000) / 10
-		topbot.LfDaily = math.Round(topbot.LfDaily*1000) / 10
-		topbot.ProfitPrstncMonthly = math.Round(topbot.ProfitPrstncMonthly*1000) / 10
-		topbot.ProfitPrstncDaily = math.Round(topbot.ProfitPrstncDaily*1000) / 10
-		topbot.LossPrstncMonthly = math.Round(topbot.LossPrstncMonthly*1000) / 10
-		topbot.LossPrstncDaily = math.Round(topbot.LossPrstncDaily*1000) / 10
+	for _, topbot := range insight.Topbot {
+		topbot.LfMonthly = round(topbot.LfMonthly*100, 1)
+		topbot.LfDaily = round(topbot.LfDaily*100, 1)
+		topbot.ProfitPrstncMonthly = round(topbot.ProfitPrstncMonthly*100, 1)
+		topbot.ProfitPrstncDaily = round(topbot.ProfitPrstncDaily*100, 1)
+		topbot.LossPrstncMonthly = round(topbot.LossPrstncMonthly*100, 1)
+		topbot.LossPrstncDaily = round(topbot.LossPrstncDaily*100, 1)
 		topbotInsight = append(topbotInsight, topbot)
 	}
 
-	// Trend Top bottom
+	// Time bucket
 	tbucketInsight := []modelFlight.FlightInsightTbucket{}
-	for _, tbucket := range slices.Data[0].Tbucket {
-		tbucket.ProfitPrstncMonthly = math.Round(tbucket.ProfitPrstncMonthly*1000) / 10
-		tbucket.ProfitPrstncDaily = math.Round(tbucket.ProfitPrstncDaily*1000) / 10
-		tbucket.LfMonthly = math.Round(tbucket.LfMonthly*1000) / 10
-		tbucket.LfDaily = math.Round(tbucket.LfDaily*1000) / 10
+	for _, tbucket := range insight.Tbucket {
+		tbucket.ProfitPrstncMonthly = round(tbucket.ProfitPrstncMonthly*100, 1)
+		tbucket.ProfitPrstncDaily = round(tbucket.ProfitPrstncDaily*100, 1)
+		tbucket.LfMonthly = round(tbucket.LfMonthly*100, 1)
+		tbucket.LfDaily = round(tbucket.LfDaily*100, 1)
 		tbucketInsight = append(tbucketInsight, tbucket)
 	}
 
@@ -251,102 +281,72 @@ func Insight(c *gin.Context) {
 
 // Get Agregates view
 func Agregates(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
-	findBsonm := bson.M{}
-	dateOfTravel := c.Query("date_operating")
-	if dateOfTravel != "" {
-		findBsonm["date_operating"] = dateOfTravel
+
+	// Filter berdasarkan role (sebelumnya endpoint ini tidak memfilter role,
+	// sehingga user bisa melihat data di luar hak aksesnya)
+	findRole, ok := roleFilter(c)
+	if !ok {
+		return
 	}
-	airline := c.Query("airline")
-	if airline != "" {
-		findBsonm["airline"] = airline
+	page, err := strconv.Atoi(c.DefaultQuery("page", "1"))
+	if err != nil || page < 1 {
+		page = 1
 	}
-	flightNumber := c.Query("flight_number")
-	if flightNumber != "" {
-		findBsonm["flight_number"] = flightNumber
+	limit, err := strconv.Atoi(c.DefaultQuery("limit", "10"))
+	if err != nil || limit < 1 {
+		limit = 10
 	}
-	departure := c.Query("departure")
-	if departure != "" {
-		findBsonm["departure"] = departure
+	limit = min(limit, 100)
+
+	// Filter dari user, digabung dengan $and supaya tidak menimpa filter role
+	conds := bson.A{}
+	dateRange := bson.M{}
+	if v := c.Query("date_start"); v != "" {
+		d, _, err := parseDateOperating(v)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "format date_start harus YYYY-MM-DD"})
+			return
+		}
+		dateRange["$gte"] = d
 	}
-	pnrCode := c.Query("pnr_code")
-	if pnrCode != "" {
-		findBsonm["pnr_code"] = pnrCode
+	if v := c.Query("date_end"); v != "" {
+		d, _, err := parseDateOperating(v)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "format date_end harus YYYY-MM-DD"})
+			return
+		}
+		dateRange["$lte"] = d
 	}
-	ticketNumber := c.Query("ticket_number")
-	if ticketNumber != "" {
-		findBsonm["ticket_number"] = ticketNumber
+	if len(dateRange) > 0 {
+		conds = append(conds, bson.M{"date_operating": dateRange})
 	}
-	slcAgregates, err := GetAgregates(findBsonm, bson.D{{Key: "primary_key", Value: -1}}, page, limit)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
+	if v := strings.TrimSpace(c.Query("airline")); v != "" {
+		conds = append(conds, bson.M{"airline_operating": strings.ToUpper(v)})
+	}
+	if v := strings.TrimSpace(c.Query("departure")); v != "" {
+		conds = append(conds, bson.M{"departure": strings.ToUpper(v)})
+	}
+	if v := strings.TrimSpace(c.Query("flight_number")); v != "" {
+		regex := handlerPublic.SearchRegex(v)
+		conds = append(conds, bson.M{"$or": bson.A{
+			bson.M{"flight_number_operating": regex},
+			bson.M{"flight_number_marketing": regex},
+		}})
+	}
+	if v := strings.TrimSpace(c.Query("route")); v != "" {
+		conds = append(conds, bson.M{"route_operating": handlerPublic.SearchRegex(v)})
+	}
+	findBsonm := findRole
+	if len(conds) > 0 {
+		findBsonm["$and"] = conds
+	}
+
+	slcAgregates, err := GetAgregates(findBsonm, bson.D{
+		{Key: "date_operating", Value: -1},
+		{Key: "primary_key", Value: -1}}, page, limit)
+	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "agregates not available"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"agregates": slcAgregates})
 }
-
-// // Get Insight view
-// func Insight(c *gin.Context) {
-
-// 	// Get spesific database role
-// 	claimsRaw, exists := c.Get("claims")
-// 	claimFmt := claimsRaw.(*modelUser.UserJWT)
-// 	if !exists {
-// 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
-// 		return
-// 	}
-
-// 	// roles, err := handlerUser.GetRoles(findRole, nil, 1, 1)
-// 	pipeline := mongo.Pipeline{{{Key: "$match", Value: bson.M{"rolekey": claimFmt.Role}}}}
-// 	roles, err := handlerPublic.GetPagedata[modelUser.UserRoles]("user_role", pipeline, 1, 1)
-// 	if err != nil {
-// 		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
-// 		return
-// 	}
-// 	role := roles.Data[0]
-
-// 	// Filter
-// 	findBsonm := bson.M{}
-// 	dateOfTravel := c.Query("date_operating")
-// 	if dateOfTravel != "" {
-// 		findBsonm["date_operating"] = dateOfTravel
-// 	}
-// 	for _, v := range role.Filters {
-// 		if v.Field != "all" {
-// 			findBsonm[v.Field] = bson.M{"$in": v.Value}
-// 			if v.Operator == "out" {
-// 				findBsonm[v.Field] = bson.M{"$nin": v.Value}
-// 			}
-// 		}
-// 	}
-// 	airline := c.Query("airline")
-// 	if airline != "" {
-// 		findBsonm["airline"] = airline
-// 	}
-// 	flightNumber := c.Query("flight_number")
-// 	if flightNumber != "" {
-// 		findBsonm["flight_number"] = flightNumber
-// 	}
-// 	departure := c.Query("departure")
-// 	if departure != "" {
-// 		findBsonm["departure"] = departure
-// 	}
-// 	pnrCode := c.Query("pnr_code")
-// 	if pnrCode != "" {
-// 		findBsonm["pnr_code"] = pnrCode
-// 	}
-// 	ticketNumber := c.Query("ticket_number")
-// 	if ticketNumber != "" {
-// 		findBsonm["ticket_number"] = ticketNumber
-// 	}
-
-// 	// Agreagates
-// 	slcAgregates, err := GetAgregates(findBsonm, bson.D{{Key: "primary_key", Value: -1}}, 1, 0)
-// 	if err != nil {
-// 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Format not available"})
-// 		return
-// 	}
-// 	fmt.Println(slcAgregates)
-// 	c.JSON(http.StatusOK, gin.H{"agregates": slcAgregates})
-// }

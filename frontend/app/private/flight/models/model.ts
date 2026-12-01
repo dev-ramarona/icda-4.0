@@ -15,6 +15,16 @@ export type queryFlightType = {
   airline_agregate: string;
   flight_number_agregate: string;
   departure_agregate: string;
+  route_agregate: string;
+  detail_format: string;
+  dot_start_detail: string;
+  dot_end_detail: string;
+  airline_detail: string;
+  flight_number_detail: string;
+  departure_detail: string;
+  route_detail: string;
+  search_detail: string;
+  page_detail: number;
   search: string;
   page: number;
   limit: number;
@@ -90,31 +100,26 @@ export type logType = {
   total_revenue: number;
 };
 
-export type detailType = {
-  primary_key: string;
-  airline: string;
-  cost_perhour: number;
-  departure: string;
-  flight_status: string;
-  day_operating: string;
-  date_operating: number;
-  month_operating: number;
-  time_operating: number;
-  flight_number_join: string;
-  region: string;
-  route_operating: string;
-  load_factor: string;
-  seat_configuration: string;
-  total_seat_configuration: number;
-  total_fare_ancillary: number;
-  total_passenger: number;
-  total_fare_nta: number;
-  total_taxes_yq: number;
-  total_fare_q: number;
-  total_taxes_yr: number;
-  total_revenue: number;
-  total_revenue_perhour: number;
-  flight_hour: number;
+// Tabel detail penumpang (psglst_psgdtl). Kolom ditentukan user_format.
+export type detailFormatType = {
+  key: string;
+  title: string;
+  sub: string; // REVENUE / MANIFEST
+};
+export type detailFormatsType = {
+  formats: detailFormatType[];
+  first_date: number; // yymmdd, min input tanggal (dari psglst_psgsmr)
+  last_date: number; // yymmdd, max input tanggal & default
+};
+export type detailColumnType = {
+  key: string;
+  label: string;
+  kind: string; // text, int, decimal, money, yymmdd, yymm, yymmddhhmm
+};
+export type detailsType = {
+  format: detailFormatType;
+  columns: detailColumnType[];
+  details: LibRespage<Record<string, unknown>[]>;
 };
 
 export type InsightType = {
@@ -134,6 +139,15 @@ export type InsightTypeKpi = {
   lfprv: number;
   flh: number;
   flhprv: number;
+  cph: number;
+  cphprv: number;
+  profit: number;
+  profitprv: number;
+  profit_prstnc: number;
+  profit_prstncprv: number;
+  flight: number;
+  flightprv: number;
+  date: number;
 };
 export type InsightTypeTrend = {
   dot: string;
@@ -146,6 +160,7 @@ export type InsightTypeTrend = {
   lf: number;
   flh: number;
   rev: number;
+  cargo: number;
   cost: number;
   rph: number;
   rpp: number;

@@ -1,3 +1,5 @@
+import { columnLabel } from "@/lib/kpi";
+
 // Layout scroolable
 export function AssetLayoutFix({
   children,
@@ -72,20 +74,20 @@ export function AssetLayoutThead({
   const fncStickyl = (val: string, idx: number) => {
     return (
       <th
-        className="sticky top-0 left-0 z-20 border-b border-slate-200 bg-slate-100 px-3"
+        className="sticky top-0 left-0 z-20 border-b border-slate-200 bg-slate-100 px-3 text-[0.6875rem] font-semibold text-slate-500"
         key={idx}
       >
-        {val.toUpperCase()}
+        {columnLabel(val)}
       </th>
     );
   };
   const fncStickyr = (val: string, idx: number) => {
     return (
       <th
-        className="sticky top-0 right-0 z-20 border-b border-slate-200 bg-slate-100 px-3"
+        className="sticky top-0 right-0 z-20 border-b border-slate-200 bg-slate-100 px-3 text-[0.6875rem] font-semibold text-slate-500"
         key={idx}
       >
-        {val.toUpperCase()}
+        {columnLabel(val)}
       </th>
     );
   };
@@ -105,10 +107,10 @@ export function AssetLayoutThead({
           } else
             return (
               <th
-                className="sticky top-0 z-10 border-b border-slate-200 bg-slate-100 px-3"
+                className="sticky top-0 z-10 border-b border-slate-200 bg-slate-100 px-3 text-[0.6875rem] font-semibold text-slate-500"
                 key={idx}
               >
-                {val.toUpperCase().replaceAll("_", "\n")}
+                {columnLabel(val)}
               </th>
             );
         })}
