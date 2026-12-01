@@ -2,6 +2,7 @@ import { jwtVerify } from "jose";
 import { backendFetch } from "./lib/backend";
 import { NextRequest, NextResponse } from "next/server";
 import type { TokenPair } from "./lib/session";
+import { cookieSecure } from "./lib/cookie";
 
 // Function async validation token
 async function checkAccessToken(token: string | undefined) {
@@ -54,16 +55,17 @@ export async function middleware(req: NextRequest) {
       const res = NextResponse.next({ request: { headers: requestHeaders } });
 
       // Updete header cookie token for next trigger
+      const secure = cookieSecure(req.headers.get("x-forwarded-proto"));
       res.cookies.set("access_token", tokens.access_token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure,
         sameSite: "strict",
         path: "/",
         maxAge: tokens.expires_in,
       });
       res.cookies.set("refresh_token", tokens.refresh_token, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure,
         sameSite: "strict",
         path: "/",
         maxAge: 60 * 60 * 24 * 7,

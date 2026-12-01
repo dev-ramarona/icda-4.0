@@ -5,7 +5,8 @@
 import "server-only";
 import { menuClaimType } from "@/app/private/user/models/model";
 import { jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { cookieSecure } from "./cookie";
 import { redirect } from "next/navigation";
 
 // Model get refresh token
@@ -18,9 +19,10 @@ export interface TokenPair {
 // Store cookies
 export async function setSessionCookies(tokens: TokenPair) {
   const store = await cookies();
+  const secure = cookieSecure((await headers()).get("x-forwarded-proto"));
   store.set("access_token", tokens.access_token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     sameSite: "strict",
     path: "/",
     maxAge: tokens.expires_in,
@@ -28,7 +30,7 @@ export async function setSessionCookies(tokens: TokenPair) {
 
   store.set("refresh_token", tokens.refresh_token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     sameSite: "strict",
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
