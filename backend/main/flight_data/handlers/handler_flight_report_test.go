@@ -2,27 +2,35 @@ package handlerFlight
 
 import (
 	modelFlight "backend/main/flight_data/models"
+	"net/http/httptest"
 	"slices"
 	"testing"
-	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/gin-gonic/gin"
 )
 
-func TestReportRange(t *testing.T) {
-	anchor := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
-	start, end, _ := reportRange(periodDaily, anchor)
-	if start != 261001 || end != 261031 {
-		t.Fatalf("daily = %d-%d, mau 261001-261031", start, end)
+func TestReportDates(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		query      string
+		start, end int32
+		ok         bool
+	}{
+		{"date_start=2026-10-01&date_end=2026-10-31", 261001, 261031, true},
+		{"date_end=2026-10-31", 261001, 261031, true},   // default 31 hari
+		{"date_start=2026-10-01", 261001, 261031, true}, // maksimal 31 hari ke depan (kalau belum lewat hari ini)
+		{"date_start=2026-10-31&date_end=2026-10-01", 0, 0, false},
+		{"date_start=2025-01-01&date_end=2026-10-31", 0, 0, false}, // > 366 hari
+		{"date_start=31-10-2026", 0, 0, false},
 	}
-	_, _, dates := reportRange(periodDow, anchor)
-	list, ok := dates["$in"].(bson.A)
-	if !ok || len(list) != trendWeeks || list[0] != int32(261031) || list[1] != int32(261024) {
-		t.Fatalf("dow = %v", dates)
-	}
-	start, _, _ = reportRange(periodMonthly, anchor)
-	if start != 251101 {
-		t.Fatalf("monthly start = %d, mau 251101", start)
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest("GET", "/?"+tc.query, nil)
+		start, end, ok := reportDates(c)
+		if ok != tc.ok || (ok && (start != tc.start || end != tc.end)) {
+			t.Errorf("%s = %d-%d %v, mau %d-%d %v", tc.query, start, end, ok, tc.start, tc.end, tc.ok)
+		}
 	}
 }
 

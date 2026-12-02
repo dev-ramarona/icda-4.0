@@ -6,6 +6,7 @@ import (
 	handlerPublic "backend/public/handlers"
 	"errors"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -44,22 +45,41 @@ func insightFilter(c *gin.Context) (bson.M, bool) {
 		return nil, false
 	}
 	if getQuery := c.Query("airline"); getQuery != "" {
-		if _, locked := find["airline_operating"]; !locked {
-			find["airline_operating"] = getQuery
-		} else {
-			and, _ := find["$and"].(bson.A)
-			find["$and"] = append(and, bson.M{"airline_operating": getQuery})
-		}
+		addCond(find, "airline_operating", getQuery)
 	}
 	if getQuery := c.Query("region"); getQuery != "" && getQuery != "All Region" {
-		if _, locked := find["region"]; !locked {
-			find["region"] = getQuery
-		} else {
-			and, _ := find["$and"].(bson.A)
-			find["$and"] = append(and, bson.M{"region": getQuery})
-		}
+		addCond(find, "region", getQuery)
 	}
 	return find, true
+}
+
+// addCond menambah kondisi field = value tanpa menimpa filter yang sudah
+// ada (mis. dari role): kalau field sudah dipakai, masuk lewat $and.
+func addCond(find bson.M, field string, value any) {
+	if _, locked := find[field]; !locked {
+		find[field] = value
+		return
+	}
+	and, _ := find["$and"].(bson.A)
+	find["$and"] = append(and, bson.M{field: value})
+}
+
+// insightRoutes: daftar route yang terbang sesuai filter (untuk dropdown)
+func insightRoutes(find bson.M) []string {
+	pipeline := append(flightSource(find, nil),
+		bson.D{{Key: "$group", Value: bson.M{"_id": "$route_operating"}}})
+	var rows []struct {
+		Route string `bson:"_id"`
+	}
+	if err := reportAggregate(flightCollection, pipeline, &rows); err != nil {
+		log.Printf("daftar route insight gagal: %v", err)
+		return []string{}
+	}
+	routes := make([]string, 0, len(rows))
+	for _, r := range rows {
+		routes = append(routes, r.Route)
+	}
+	return cleanSorted(routes)
 }
 
 // Ubah tanggal "2006-01-02" menjadi int32 format yymmdd (format date_operating di DB)
@@ -156,6 +176,26 @@ func Insight(c *gin.Context) {
 	findSpesific["find_last_date"] = bson.D{{Key: "$eq",
 		Value: bson.A{"$date_operating", nowDateOfTravel}}}
 
+	// Pilihan route. Daftar route untuk dropdown dihitung tanpa filter
+	// route (31 hari yang sama) supaya route lain tetap bisa dipilih.
+	findRoutes := maps.Clone(findGeneral)
+	routesDone := make(chan []string, 1)
+	go func() { routesDone <- insightRoutes(findRoutes) }()
+
+	// Top/bottom: per route; kalau satu route dipilih, per flight number
+	// (flight number join, kalau kosong flight number biasa) di route itu.
+	topbotBy := "route"
+	findSpesific["topbot_group"] = "$route_operating"
+	findSpesific["topbot_label"] = "$_id"
+	if route := strings.ToUpper(strings.TrimSpace(c.Query("route"))); route != "" {
+		addCond(findGeneral, "route_operating", route)
+		topbotBy = "flight"
+		findSpesific["topbot_group"] = bson.M{"a": "$airline_operating", "f": "$flight_number_operating"}
+		findSpesific["topbot_label"] = bson.M{"$concat": bson.A{
+			bson.M{"$ifNull": bson.A{"$_id.a", ""}}, " ",
+			bson.M{"$ifNull": bson.A{"$_id.f", ""}}}}
+	}
+
 	// Spesific Top and bottom
 	topbot := c.Query("topbot")        // "top" (default) | "bottom"
 	period := c.Query("topbot_period") // "monthly" (default) | "daily"
@@ -210,10 +250,7 @@ func Insight(c *gin.Context) {
 	}
 	trendDone := make(chan trendResult, 1)
 	if chartPeriod != periodDaily {
-		findTrend := bson.M{}
-		for k, v := range findGeneral {
-			findTrend[k] = v
-		}
+		findTrend := maps.Clone(findGeneral)
 		go func() {
 			rows, err := GetTrendPeriod(findTrend, chartPeriod, rawDateOfTravel)
 			trendDone <- trendResult{rows, err}
@@ -315,7 +352,9 @@ func Insight(c *gin.Context) {
 		"trend_chart":  trendChart,
 		"trend_period": chartPeriod,
 		"top_bottom":   topbotInsight,
-		"time_bucket":  tbucketInsight})
+		"time_bucket":  tbucketInsight,
+		"topbot_by":    topbotBy,
+		"routes":       <-routesDone})
 }
 
 // agregateFind: filter role + filter user untuk tabel aggregates dan download.
@@ -348,9 +387,6 @@ func agregateFind(c *gin.Context) (bson.M, bool) {
 		}
 		dateRange["$lte"] = d
 	}
-	if len(dateRange) > 0 {
-		conds = append(conds, bson.M{"date_operating": dateRange})
-	}
 	if v := strings.TrimSpace(c.Query("airline")); v != "" {
 		conds = append(conds, bson.M{"airline_operating": strings.ToUpper(v)})
 	}
@@ -368,6 +404,12 @@ func agregateFind(c *gin.Context) (bson.M, bool) {
 		conds = append(conds, bson.M{"route_operating": handlerPublic.SearchRegex(v)})
 	}
 	findBsonm := findRole
+	// Tanggal di level atas (role tidak pernah membatasi tanggal), supaya
+	// tetap difilter di field lama walaupun ada filter lain yang dihitung
+	// setelah proyeksi (mis. flight number)
+	if len(dateRange) > 0 {
+		findBsonm["date_operating"] = dateRange
+	}
 	if len(conds) > 0 {
 		findBsonm["$and"] = conds
 	}

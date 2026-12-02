@@ -1,3 +1,6 @@
+import { AssetLayoutFix } from "@/assets/layout";
+import { AssetSelect } from "@/assets/input";
+import { ALL_ROUTES } from "../../models/model";
 import Switch, { modelSwitch } from "@/assets/switch";
 import {
   Feather,
@@ -33,6 +36,7 @@ export function SwitchInsightAirline({
     <div className="w-full">
       <Switch
         query={"airline_insight"}
+        resetQuery={{ route_insight: null }}
         params={param}
         nowParams={config || param[0].link}
         title="Airline"
@@ -58,10 +62,44 @@ export function SwitchInsightRegion({
     <div className="w-full">
       <Switch
         query={"region_insight"}
+        resetQuery={{ route_insight: null }}
         params={param}
         nowParams={config || regions[0]}
         title="Region"
       />
+    </div>
+  );
+}
+
+// Pilihan route insight (daftar bisa ratusan, jadi dropdown dengan pencarian)
+export function SwitchInsightRoute({
+  config,
+  routes,
+}: {
+  config: string;
+  routes: string[];
+}) {
+  if (routes.length === 0 && !config) return null;
+  const value = config && config !== ALL_ROUTES ? config : ALL_ROUTES;
+  return (
+    <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-1">
+      <AssetLayoutFix className="w-full">
+        <AssetSelect
+          className="h-9 w-full"
+          queryKey="route_insight"
+          titleInput="Route"
+          selectVal={[ALL_ROUTES, ...routes]}
+          queryVal={value}
+          needQuery={true}
+        >
+          <Route className="text-slate-400" />
+        </AssetSelect>
+      </AssetLayoutFix>
+      <div className="text-center text-xs text-slate-500">
+        {value === ALL_ROUTES
+          ? "Type to search a route (e.g. CGK-DPS)"
+          : `Showing ${value} only · best / worst ranks its flight numbers`}
+      </div>
     </div>
   );
 }

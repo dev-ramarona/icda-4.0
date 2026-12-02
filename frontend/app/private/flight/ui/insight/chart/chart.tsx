@@ -36,6 +36,7 @@ export default function ChartInsight({
             <TopbotChartInsight
               querys={querys}
               dataInsight={dataInsight.top_bottom}
+              byFlight={dataInsight.topbot_by === "flight"}
               expanded={true}
             />
           </AssetLayoutFix>

@@ -1,29 +1,23 @@
 "use client";
 
 import AssetLayoutGrid from "@/assets/layout";
-import {
-  FlightReportType,
-  initialsType,
-  InsightType,
-  queryFlightType,
-} from "../../models/model";
+import { initialsType, InsightType, queryFlightType } from "../../models/model";
 import ChartInsight from "./chart/chart";
 import CardInsight from "./card";
-import ReportInsight from "./report";
-import { SwitchInsightAirline, SwitchInsightRegion } from "./switch";
+import {
+  SwitchInsightAirline,
+  SwitchInsightRegion,
+  SwitchInsightRoute,
+} from "./switch";
 
 export default function Insight({
   querys,
   initialData,
   dataInsight,
-  dataReport,
-  canDownload,
 }: {
   querys: queryFlightType;
   initialData: initialsType;
   dataInsight: InsightType;
-  dataReport: FlightReportType | null;
-  canDownload?: boolean;
 }) {
   return (
     <AssetLayoutGrid label="Performance overview">
@@ -35,6 +29,10 @@ export default function Insight({
         config={querys.region_insight}
         regions={initialData.regions}
       />
+      <SwitchInsightRoute
+        config={querys.route_insight}
+        routes={dataInsight.routes ?? []}
+      />
       <CardInsight
         querys={querys}
         initialData={initialData}
@@ -43,12 +41,6 @@ export default function Insight({
         trend={dataInsight.trend_revph}
       />
       <ChartInsight querys={querys} dataInsight={dataInsight} />
-      <ReportInsight
-        querys={querys}
-        initialData={initialData}
-        data={dataReport}
-        canDownload={canDownload}
-      />
     </AssetLayoutGrid>
   );
 }

@@ -1,6 +1,7 @@
 import { backendFetch, backendQuery } from "@/lib/backend";
 import { getAccessToken } from "@/lib/session";
 import {
+  ALL_ROUTES,
   agregatesType,
   detailFormatsType,
   detailsType,
@@ -86,6 +87,7 @@ export async function GroupInsight(
     date_operating: latestDot,
     airline: querys.airline_insight || initialData.airlines[0],
     region: querys.region_insight || initialData.regions[0],
+    route: querys.route_insight === ALL_ROUTES ? "" : querys.route_insight,
     topbot: querys.topbot_rank,
     topbot_period: querys.topbot_period || "monthly",
     topbot_value: querys.topbot_value || "score",
@@ -105,27 +107,41 @@ export async function GroupInsight(
   } as InsightType;
 }
 
-// Report insight per flight number. Filter airline/region/tanggal sama
-// dengan insight; periode default mengikuti chart trend.
-export async function GroupReport(
+// Filter Flight list yang dipakai juga oleh tampilan per flight number.
+// Tanpa tanggal: 31 hari sampai tanggal data terakhir (default backend).
+export function reportParams(
   querys: queryFlightType,
   initialData: initialsType,
-): Promise<FlightReportType | null> {
-  const token = await getAccessToken();
+) {
   const lastDate = initialData.dates[initialData.dates.length - 1];
-  const query = backendQuery({
-    date_operating:
-      querys.insight_dot || (lastDate ? LibFormatNumberToDate(lastDate) : ""),
-    airline: querys.airline_insight || initialData.airlines[0],
-    region: querys.region_insight || initialData.regions[0],
-    period: querys.report_period || querys.trend_period,
-  });
-  const res = await backendFetch<FlightReportType>(
+  return {
+    date_start: querys.dot_start_agregate,
+    date_end:
+      querys.dot_end_agregate ||
+      (!querys.dot_start_agregate && lastDate
+        ? LibFormatNumberToDate(lastDate)
+        : ""),
+    airline: querys.airline_agregate,
+    flight_number: querys.flight_number_agregate,
+    departure: querys.departure_agregate,
+    route: querys.route_agregate,
+  };
+}
+
+// Flight list per flight number (flight number join + kargo)
+export async function ListReport(
+  querys: queryFlightType,
+  initialData: initialsType,
+): Promise<{ data: FlightReportType | null; error?: string }> {
+  const token = await getAccessToken();
+  const query = backendQuery(reportParams(querys, initialData));
+  const res = await backendFetch<FlightReportType & { error?: string }>(
     `/icda/v1/flight/report${query}`,
     { accessToken: token },
   );
-  if (!res.ok) return null;
-  return res.data;
+  if (!res.ok)
+    return { data: null, error: res.data?.error ?? "Server not available" };
+  return { data: res.data };
 }
 
 // "2026-09-17" <- 260917

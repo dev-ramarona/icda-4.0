@@ -16,11 +16,14 @@ export default function Switch({
   nowParams,
   query,
   title,
+  resetQuery,
 }: {
   params: modelSwitch[] | string;
   nowParams?: string;
   query: string;
   title?: string;
+  // Query lain yang ikut di-reset saat pilihan berubah (mis. route saat airline ganti)
+  resetQuery?: Record<string, string | null>;
 }) {
   // Manage query
   const array = Array.isArray(params)
@@ -28,7 +31,7 @@ export default function Switch({
     : [params];
   const [queryReplace, waiting] = HandleQueryReplace();
   const clickSwitch = (e: string) =>
-    queryReplace({ [query]: e, page: "", search: "" });
+    queryReplace({ ...resetQuery, [query]: e, page: "", search: "" });
   return (
     <div className="relative mx-auto flex w-full max-w-fit items-center justify-center">
       <AssetLoading show={waiting} size="sm" />
@@ -43,7 +46,7 @@ export default function Switch({
             queryVal={nowParams}
             // Mode teks (params string) hanya tampilan, jangan ubah URL
             needQuery={Array.isArray(params)}
-            resetQuery={{ page: null, search: null }}
+            resetQuery={{ ...resetQuery, page: null, search: null }}
             // action={(e) => tempvalSet(e.currentTarget.value)}
             // actionEnter={(e) => funcSearch(e.currentTarget.value)}
           >

@@ -34,10 +34,9 @@ type FlightReportRow struct {
 
 // FlightReport response GET /flight/report
 type FlightReport struct {
-	Period string            `json:"period"`
-	Start  int32             `json:"start"` // yymmdd
-	End    int32             `json:"end"`   // yymmdd
-	Cargo  bool              `json:"cargo"` // user boleh melihat kargo
-	Total  FlightReportRow   `json:"total"`
-	Rows   []FlightReportRow `json:"rows"`
+	Start int32             `json:"start"` // yymmdd
+	End   int32             `json:"end"`   // yymmdd
+	Cargo bool              `json:"cargo"` // user boleh melihat kargo
+	Total FlightReportRow   `json:"total"`
+	Rows  []FlightReportRow `json:"rows"`
 }

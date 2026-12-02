@@ -1,15 +1,15 @@
 package handlerFlight
 
 // ============================================================
-// Report insight (Flight > Passenger): ringkasan per airline + flight
-// number untuk periode yang sama dengan chart trend insight
-// (daily / day to day / week to week / month to month).
+// Flight list > Per flight number: daftar penerbangan dikelompokkan per
+// airline + flight number, dengan filter yang sama seperti Flight list
+// (rentang tanggal, airline, flight number, departure, route) + role.
 //
 // Flight number = flight number join (flnbjn); kalau kosong pakai flight
 // number biasa (flnbfl), lihat flightNumberExpr. Kargo tidak berdiri
 // sendiri: kargo (cargo_crgsmr) ditempelkan ke penerbangan penumpang
-// lewat primary_key, jadi ikut grouping, filter role, airline & region
-// data penumpang. Kargo tidak punya cost, profit tetap dari penumpang.
+// lewat primary_key, jadi ikut grouping & semua filter data penumpang.
+// Kargo tidak punya cost, profit tetap dari penumpang.
 // ============================================================
 
 import (
@@ -71,20 +71,47 @@ type reportCargo struct {
 	Rev float64 `bson:"rev"`
 }
 
-// reportRange: rentang tanggal periode (sama dengan trend) + filter
-// tanggal untuk $match. Day to day hanya hari yang sama tiap minggu.
-func reportRange(period string, anchor time.Time) (start, end int32, dates bson.M) {
-	from := trendStart(period, anchor)
-	start, end = yymmdd(from), yymmdd(anchor)
-	dates = bson.M{"$gte": start, "$lte": end}
-	if period == periodDow {
-		list := bson.A{}
-		for d := anchor; !d.Before(from); d = d.AddDate(0, 0, -7) {
-			list = append(list, yymmdd(d))
+// Rentang tanggal maksimal satu permintaan
+const reportMaxDays = 366
+
+// reportDates membaca date_start/date_end (YYYY-MM-DD). Default: 31 hari
+// sampai date_end (atau hari ini). Return false kalau response error ditulis.
+func reportDates(c *gin.Context) (start, end int32, ok bool) {
+	parse := func(key string) (time.Time, bool) {
+		v := c.Query(key)
+		if v == "" {
+			return time.Time{}, true
 		}
-		dates = bson.M{"$in": list}
+		_, t, err := parseDateOperating(v)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "format " + key + " harus YYYY-MM-DD"})
+			return time.Time{}, false
+		}
+		return t, true
 	}
-	return start, end, dates
+	from, okFrom := parse("date_start")
+	to, okTo := parse("date_end")
+	if !okFrom || !okTo {
+		return 0, 0, false
+	}
+	if to.IsZero() {
+		to = time.Now().UTC().Truncate(24 * time.Hour)
+		if !from.IsZero() && from.AddDate(0, 0, 30).Before(to) {
+			to = from.AddDate(0, 0, 30)
+		}
+	}
+	if from.IsZero() {
+		from = to.AddDate(0, 0, -30)
+	}
+	if from.After(to) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "date_start harus sebelum date_end"})
+		return 0, 0, false
+	}
+	if to.Sub(from).Hours()/24 >= reportMaxDays {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "rentang tanggal maksimal 366 hari"})
+		return 0, 0, false
+	}
+	return yymmdd(from), yymmdd(to), true
 }
 
 func reportAggregate(collection string, pipeline mongo.Pipeline, out any) error {
@@ -102,32 +129,23 @@ func reportAggregate(collection string, pipeline mongo.Pipeline, out any) error 
 // buildReport menjalankan query penumpang & kargo (paralel) lalu menggabungkan.
 func buildReport(c *gin.Context) (modelFlight.FlightReport, bool) {
 	report := modelFlight.FlightReport{Rows: []modelFlight.FlightReportRow{}}
-	find, ok := insightFilter(c)
+	start, end, ok := reportDates(c)
 	if !ok {
 		return report, false
 	}
-	dateQuery := c.Query("date_operating")
-	if dateQuery == "" {
-		dateQuery = time.Now().Format("2006-01-02")
-	}
-	_, anchor, err := parseDateOperating(dateQuery)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "format date_operating harus YYYY-MM-DD"})
+	// Filter role + filter Flight list; tanggal diganti rentang yang sudah divalidasi
+	find, ok := agregateFind(c)
+	if !ok {
 		return report, false
 	}
-	period := trendPeriod(c.Query("period"))
-	start, end, dates := reportRange(period, anchor)
-	report.Period, report.Start, report.End = period, start, end
+	dates := bson.M{"$gte": start, "$lte": end}
+	find["date_operating"] = dates
+	report.Start, report.End = start, end
 	report.Cargo = hasPermit(c, cargoInsightPermit)
 
-	// Penumpang: rentang tanggal di field lama (murah), filter lain setelah proyeksi
-	find["date_operating"] = bson.M{"$gte": start, "$lte": end}
+	// Penumpang: semua penerbangan PDC (sama dengan tampilan Per flight)
 	pipeline := flightSource(find, nil)
 	pipeline = append(pipeline,
-		bson.D{{Key: "$match", Value: bson.M{
-			"date_operating": dates,
-			"total_revenue":  bson.M{"$gt": 0}, // sama dengan insight
-		}}},
 		bson.D{{Key: "$group", Value: bson.M{
 			"_id":    bson.M{"a": "$airline_operating", "f": "$flight_number_operating"},
 			"flight": bson.M{"$sum": 1},
@@ -375,6 +393,6 @@ func ReportDownload(c *gin.Context) {
 	totalDoc := reportDoc(report.Total)
 	maps.Copy(totalDoc, bson.M{"airline": "TOTAL", "flight_number": ""})
 	rows = append(rows, handlerPublic.CSVRow(totalDoc, cols))
-	name := "flight-report-" + report.Period + "-" + strconv.Itoa(int(report.Start)) + "-" + strconv.Itoa(int(report.End))
+	name := "flight-number-" + strconv.Itoa(int(report.Start)) + "-" + strconv.Itoa(int(report.End))
 	handlerPublic.WriteCSV(c, name, cols, rows)
 }

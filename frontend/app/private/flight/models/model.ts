@@ -1,10 +1,10 @@
 export type queryFlightType = {
   airline_insight: string;
   region_insight: string;
+  route_insight: string; // "" = semua route
   insight_dot: string;
   trend_metric: string;
   trend_period: string; // daily | dow | weekly | monthly
-  report_period: string; // sama dengan trend_period, default ikut trend_period
   topbot_rank: string;
   topbot_period: string;
   topbot_value: string;
@@ -18,6 +18,7 @@ export type queryFlightType = {
   flight_number_agregate: string;
   departure_agregate: string;
   route_agregate: string;
+  view_agregate: string; // "" = per flight | "number" = per flight number
   detail_format: string;
   dot_start_detail: string;
   dot_end_detail: string;
@@ -131,6 +132,8 @@ export type InsightType = {
   trend_period?: string;
   top_bottom: InsightTypeTopbot[];
   time_bucket: InsightTypeTbucket[];
+  routes?: string[]; // route yang terbang (airline + region, 31 hari) untuk dropdown
+  topbot_by?: string; // route | flight (satu route dipilih)
 };
 export type InsightTypeKpi = {
   rph: number;
@@ -226,7 +229,7 @@ export type InsightTypeTbucket = {
   profit_score: number;
 };
 
-// Report insight per airline + flight number (flight number join, kalau
+// Flight list per airline + flight number (flight number join, kalau
 // kosong flight number biasa). Kolom cargo_* hanya terisi kalau cargo=true.
 export type FlightReportRowType = {
   airline: string;
@@ -257,10 +260,12 @@ export type FlightReportRowType = {
   total_rev: number;
 };
 export type FlightReportType = {
-  period: string; // daily | dow | weekly | monthly
   start: number; // yymmdd
   end: number; // yymmdd
   cargo: boolean;
   total: FlightReportRowType;
   rows: FlightReportRowType[];
 };
+
+// Pilihan dropdown route insight untuk "tanpa filter route"
+export const ALL_ROUTES = "All routes";

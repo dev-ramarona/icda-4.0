@@ -35,10 +35,13 @@ export default function SearchAgregates({
   querys,
   canDownload,
   downloadTarget = "flight-agregates",
+  downloadParams,
 }: {
   querys: Pick<queryFlightType, (typeof searchFields)[number]>;
   canDownload?: boolean;
   downloadTarget?: string;
+  // Ganti parameter download (mis. tanggal default per flight number)
+  downloadParams?: Record<string, string>;
 }) {
   const [queryReplace, wait] = HandleQueryReplace();
 
@@ -147,14 +150,16 @@ export default function SearchAgregates({
           {canDownload && (
             <AssetDownload
               target={downloadTarget}
-              params={{
-                date_start: querys.dot_start_agregate,
-                date_end: querys.dot_end_agregate,
-                airline: querys.airline_agregate,
-                flight_number: querys.flight_number_agregate,
-                departure: querys.departure_agregate,
-                route: querys.route_agregate,
-              }}
+              params={
+                downloadParams ?? {
+                  date_start: querys.dot_start_agregate,
+                  date_end: querys.dot_end_agregate,
+                  airline: querys.airline_agregate,
+                  flight_number: querys.flight_number_agregate,
+                  departure: querys.departure_agregate,
+                  route: querys.route_agregate,
+                }
+              }
             />
           )}
         </div>

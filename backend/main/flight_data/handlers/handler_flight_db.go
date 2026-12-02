@@ -58,7 +58,7 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 
 			// agregasi per route
 			bson.M{"$group": bson.D{
-				{Key: "_id", Value: "$route_operating"},
+				{Key: "_id", Value: findSpesific["topbot_group"]},
 
 				// Monthly
 				{Key: "flight_monthly", Value: bson.D{{Key: "$sum", Value: 1}}},
@@ -104,7 +104,7 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 
 			// metrik turunan (pakai field hasil $group)
 			bson.M{"$addFields": bson.D{
-				{Key: "route", Value: "$_id"},
+				{Key: "route", Value: findSpesific["topbot_label"]}, // label: route atau "JT 774"
 
 				// Monthly
 				{Key: "lf_monthly", Value: bson.D{{Key: "$cond", Value: bson.A{

@@ -36,12 +36,18 @@ type Row = InsightTypeTopbot & Record<string, number | string>;
 export default function TopbotChartInsight({
   querys,
   dataInsight,
+  byFlight,
   expanded,
 }: {
   querys: queryFlightType;
   dataInsight: InsightTypeTopbot[];
+  // true = satu route dipilih: baris berupa flight number (join), bukan route
+  byFlight?: boolean;
   expanded: boolean;
 }) {
+  const unit = byFlight ? "flights" : "routes";
+  const onRoute =
+    byFlight && querys.route_insight ? ` on ${querys.route_insight}` : "";
   const suffix = querys.topbot_period === "daily" ? "daily" : "monthly";
   const isBottom = querys.topbot_rank === "bottom";
   const isRph = querys.topbot_value === "rph";
@@ -67,7 +73,7 @@ export default function TopbotChartInsight({
       ? `on ${querys.insight_dot}`
       : `in the 30 days to ${querys.insight_dot}`;
   const tableKeys = [
-    "route",
+    byFlight ? "flight_number_operating" : "route", // label kolom pertama
     `flight_${suffix}`,
     `lf_${suffix}`,
     `rph_${suffix}`,
@@ -84,7 +90,9 @@ export default function TopbotChartInsight({
         <div className="flex w-full flex-col items-center gap-y-2 pb-2 text-center text-slate-600 md:items-start md:text-left">
           <div>
             <div className="text-lg font-semibold">
-              {isBottom ? "Routes needing attention" : "Best-performing routes"}
+              {isBottom
+                ? `${byFlight ? "Flights" : "Routes"} needing attention${onRoute}`
+                : `Best-performing ${unit}${onRoute}`}
             </div>
             <div className="text-xs text-slate-500">
               {isRph
@@ -129,7 +137,7 @@ export default function TopbotChartInsight({
 
         {rows.length === 0 ? (
           <div className="flex h-full w-full items-center justify-center text-slate-500">
-            No routes match this view.
+            No {unit} match this view.
           </div>
         ) : (
           <>

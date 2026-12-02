@@ -62,8 +62,8 @@ func main() {
 	{
 		flight.GET("/initials", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW", "PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Initials)
 		flight.GET("/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW"), handlerFlight.Insight)
-		// Report insight per flight number (kargo ikut kalau punya akses kargo)
-		flight.GET("/report", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW"), handlerFlight.Report)
+		// Flight list per flight number (kargo ikut kalau punya akses kargo)
+		flight.GET("/report", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Report)
 		flight.GET("/report/download", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_DOWNLOAD"), handlerFlight.ReportDownload)
 		flight.GET("/agregates", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Agregates)
 		flight.GET("/agregates/download", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_DOWNLOAD"), handlerFlight.AgregatesDownload)
