@@ -4,6 +4,7 @@ import {
   agregatesType,
   detailFormatsType,
   detailsType,
+  FlightReportType,
   initialsType,
   InsightType,
   queryFlightType,
@@ -102,6 +103,29 @@ export async function GroupInsight(
     ...data,
     card_kpi: { ...nullApps.card_kpi, ...data.card_kpi },
   } as InsightType;
+}
+
+// Report insight per flight number. Filter airline/region/tanggal sama
+// dengan insight; periode default mengikuti chart trend.
+export async function GroupReport(
+  querys: queryFlightType,
+  initialData: initialsType,
+): Promise<FlightReportType | null> {
+  const token = await getAccessToken();
+  const lastDate = initialData.dates[initialData.dates.length - 1];
+  const query = backendQuery({
+    date_operating:
+      querys.insight_dot || (lastDate ? LibFormatNumberToDate(lastDate) : ""),
+    airline: querys.airline_insight || initialData.airlines[0],
+    region: querys.region_insight || initialData.regions[0],
+    period: querys.report_period || querys.trend_period,
+  });
+  const res = await backendFetch<FlightReportType>(
+    `/icda/v1/flight/report${query}`,
+    { accessToken: token },
+  );
+  if (!res.ok) return null;
+  return res.data;
 }
 
 // "2026-09-17" <- 260917

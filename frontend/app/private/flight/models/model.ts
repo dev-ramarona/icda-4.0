@@ -4,6 +4,7 @@ export type queryFlightType = {
   insight_dot: string;
   trend_metric: string;
   trend_period: string; // daily | dow | weekly | monthly
+  report_period: string; // sama dengan trend_period, default ikut trend_period
   topbot_rank: string;
   topbot_period: string;
   topbot_value: string;
@@ -223,4 +224,43 @@ export type InsightTypeTbucket = {
   profit: number;
   profit_prstnc: number;
   profit_score: number;
+};
+
+// Report insight per airline + flight number (flight number join, kalau
+// kosong flight number biasa). Kolom cargo_* hanya terisi kalau cargo=true.
+export type FlightReportRowType = {
+  airline: string;
+  flight_number: string;
+  joined: boolean;
+  marketing: string[]; // flight number asli yang digabung
+  routes: string[];
+  regions: string[];
+  flight: number;
+  days: number;
+  seat: number;
+  pax: number;
+  lf: number;
+  flh: number;
+  rev: number;
+  cost: number;
+  profit: number;
+  rph: number;
+  cph: number;
+  rpp: number;
+  profit_flight: number;
+  profit_prstnc: number;
+  cargo_flight: number;
+  cargo_awb: number;
+  cargo_cw: number;
+  cargo_rev: number;
+  cargo_yield: number;
+  total_rev: number;
+};
+export type FlightReportType = {
+  period: string; // daily | dow | weekly | monthly
+  start: number; // yymmdd
+  end: number; // yymmdd
+  cargo: boolean;
+  total: FlightReportRowType;
+  rows: FlightReportRowType[];
 };

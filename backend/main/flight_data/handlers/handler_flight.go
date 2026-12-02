@@ -35,6 +35,33 @@ func roleFilter(c *gin.Context) (bson.M, bool) {
 	return handlerPublic.RoleFilter(roles.Data[0].Filters, bson.M{}), true
 }
 
+// insightFilter: filter role + pilihan airline/region (query airline, region)
+// untuk insight dan report. Filter role tidak bisa ditimpa query user:
+// kalau field sudah dikunci role, pilihan user masuk lewat $and.
+func insightFilter(c *gin.Context) (bson.M, bool) {
+	find, ok := roleFilter(c)
+	if !ok {
+		return nil, false
+	}
+	if getQuery := c.Query("airline"); getQuery != "" {
+		if _, locked := find["airline_operating"]; !locked {
+			find["airline_operating"] = getQuery
+		} else {
+			and, _ := find["$and"].(bson.A)
+			find["$and"] = append(and, bson.M{"airline_operating": getQuery})
+		}
+	}
+	if getQuery := c.Query("region"); getQuery != "" && getQuery != "All Region" {
+		if _, locked := find["region"]; !locked {
+			find["region"] = getQuery
+		} else {
+			and, _ := find["$and"].(bson.A)
+			find["$and"] = append(and, bson.M{"region": getQuery})
+		}
+	}
+	return find, true
+}
+
 // Ubah tanggal "2006-01-02" menjadi int32 format yymmdd (format date_operating di DB)
 func parseDateOperating(value string) (int32, time.Time, error) {
 	parsed, err := time.Parse("2006-01-02", value)
@@ -99,8 +126,8 @@ func Initials(c *gin.Context) {
 // Insight data flight
 func Insight(c *gin.Context) {
 
-	// Filter berdasarkan role
-	findGeneral, ok := roleFilter(c)
+	// Filter role + airline/region
+	findGeneral, ok := insightFilter(c)
 	if !ok {
 		return
 	}
@@ -173,24 +200,6 @@ func Insight(c *gin.Context) {
 		{Key: rankField, Value: sortDir},
 		{Key: "flh_" + suffix, Value: -1}, // tie-breaker
 	}}}
-
-	// Filter general. Filter role dipasang terakhir supaya query user
-	// tidak bisa menimpa batasan role.
-	if getQuery := c.Query("airline"); getQuery != "" {
-		if _, locked := findGeneral["airline_operating"]; !locked {
-			findGeneral["airline_operating"] = getQuery
-		} else {
-			findGeneral["$and"] = bson.A{bson.M{"airline_operating": getQuery}}
-		}
-	}
-	if getQuery := c.Query("region"); getQuery != "" && getQuery != "All Region" {
-		if _, locked := findGeneral["region"]; !locked {
-			findGeneral["region"] = getQuery
-		} else {
-			and, _ := findGeneral["$and"].(bson.A)
-			findGeneral["$and"] = append(and, bson.M{"region": getQuery})
-		}
-	}
 
 	// Trend periode panjang (kalau dipilih) dijalankan bersamaan dengan
 	// query insight utama. Filter disalin supaya tidak dibaca bersamaan.

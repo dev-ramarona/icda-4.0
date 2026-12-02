@@ -73,6 +73,7 @@ export default async function Page(props: {
           querys={querys}
           verifyPermit={noInsight}
           initialData={initialData}
+          canDownload={can(PermitFlight.aggregatesDownload)}
         />
       )}
       <FetchAgregate

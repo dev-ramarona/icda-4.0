@@ -139,6 +139,18 @@ func num(field string) bson.M {
 	return bson.M{"$ifNull": bson.A{"$" + field, 0}}
 }
 
+// Flight number untuk grouping: flight number join (flnbjn), kalau kosong
+// (tidak ada, null, "" atau spasi) baru flight number biasa (flnbfl).
+func flightNumberExpr() bson.M {
+	join := bson.M{"$trim": bson.M{"input": bson.M{"$convert": bson.M{
+		"input": "$flnbjn", "to": "string", "onError": "", "onNull": ""}}}}
+	return bson.M{"$let": bson.M{
+		"vars": bson.M{"join": join},
+		"in": bson.M{"$cond": bson.A{
+			bson.M{"$eq": bson.A{"$$join", ""}}, "$flnbfl", "$$join"}},
+	}}
+}
+
 // Jam keberangkatan (timefl = YYMMDDHHmm) -> slot waktu
 func timeBucketExpr() bson.M {
 	hour := bson.M{"$mod": bson.A{bson.M{"$floor": bson.M{"$divide": bson.A{"$timefl", 100}}}, 100}}
@@ -212,7 +224,7 @@ func flightStages(find bson.M, sort bson.D) (base, shape mongo.Pipeline, pageFir
 			"flight_hour":             num("flhour"),
 			"flight_number_marketing": "$flnbfl",
 			"flight_number_join":      "$flnbjn",
-			"flight_number_operating": bson.M{"$ifNull": bson.A{"$flnbjn", "$flnbfl"}},
+			"flight_number_operating": flightNumberExpr(),
 			"flight_status":           "$flstat",
 			"day_operating":           "$ndayfl",
 			"date_operating":          "$datefl",
