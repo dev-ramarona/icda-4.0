@@ -147,7 +147,6 @@ func bucketTrend(rows []modelFlight.FlightInsightTrend, period string, anchor ti
 		b.sum.Pax += row.Pax
 		b.sum.Flh += row.Flh
 		b.sum.Rev += row.Rev
-		b.sum.Cargo += row.Cargo
 		b.sum.Cost += row.Cost
 		b.sum.ProfitFlight += row.ProfitFlight
 	}

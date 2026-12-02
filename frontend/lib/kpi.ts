@@ -224,7 +224,19 @@ const COLUMNS: Record<string, { label: string; kind: ColumnKind }> = {
   load_factor: { label: "Load factor", kind: "ratio" },
   total_cost: { label: "Total cost", kind: "money" },
   total_revenue: { label: "Total revenue", kind: "money" },
-  cargo_revenue: { label: "Cargo revenue", kind: "money" },
+
+  // Cargo (per penerbangan per route segmen)
+  cargo_key: { label: "ID", kind: "text" },
+  arrival: { label: "Arrival", kind: "text" },
+  registration: { label: "Registration", kind: "text" },
+  total_awb: { label: "AWB", kind: "int" },
+  total_pieces: { label: "Pieces", kind: "int" },
+  total_gross_weight: { label: "Gross weight (kg)", kind: "decimal" },
+  total_chargeable_weight: { label: "Chargeable weight (kg)", kind: "decimal" },
+  revenue_perkg: { label: "Revenue / kg", kind: "money" },
+  cw: { label: "Chargeable weight (kg)", kind: "decimal" },
+  awb: { label: "AWB", kind: "int" },
+  yield: { label: "Revenue / kg", kind: "money" },
 
   // Insight (trend / top-bottom / time bucket). Suffix _daily/_monthly handled below
   dot: { label: "Date", kind: "text" },
@@ -237,7 +249,6 @@ const COLUMNS: Record<string, { label: string; kind: ColumnKind }> = {
   lf: { label: "Load factor", kind: "percent" },
   flh: { label: "Flight hours", kind: "decimal" },
   rev: { label: "Revenue", kind: "money" },
-  cargo: { label: "Cargo", kind: "money" },
   cost: { label: "Cost", kind: "money" },
   rph: { label: "Revenue / hr", kind: "money" },
   cph: { label: "Cost / hr", kind: "money" },

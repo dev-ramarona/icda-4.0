@@ -22,6 +22,8 @@ import {
 } from "@/assets/layout";
 import AssetSegmented from "@/assets/segmented";
 import { AssetCell } from "@/assets/cell";
+import { AssetSlotTick } from "@/assets/slottick";
+import { slotHours } from "@/lib/slot";
 import {
   columnLabel,
   fmtCompact,
@@ -197,6 +199,9 @@ export default function TbucketChartInsight({
                     idx == 0 ? (
                       <AssetLayoutTbodyl key={key}>
                         {row.tbucket}
+                        <span className="block text-[10px] font-normal text-slate-500">
+                          {slotHours(row.tbucket)}
+                        </span>
                       </AssetLayoutTbodyl>
                     ) : (
                       <AssetLayoutTbodym key={key}>
@@ -229,7 +234,12 @@ function SlotTooltip({ active, payload }: TooltipContentProps) {
   ];
   return (
     <div className="rounded-lg bg-white px-3 py-2 text-xs shadow-lg ring-1 ring-slate-200">
-      <div className="pb-1 font-semibold text-slate-800">{row.tbucket}</div>
+      <div className="pb-1 font-semibold text-slate-800">
+        {row.tbucket}
+        <span className="pl-1.5 font-normal text-slate-500">
+          {slotHours(row.tbucket)}
+        </span>
+      </div>
       {keys.map((k) => (
         <div key={k} className="flex justify-between gap-4">
           <span className="text-slate-500">{columnLabel(k)}</span>
@@ -280,7 +290,9 @@ const Chartx = memo(function Chartx({
           dataKey="tbucket"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#52514e", fontSize: 11, fontWeight: 600 }}
+          height={36}
+          interval={0}
+          tick={AssetSlotTick}
         />
         <YAxis
           width="auto"

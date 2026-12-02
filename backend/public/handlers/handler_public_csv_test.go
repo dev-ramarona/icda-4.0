@@ -1,8 +1,12 @@
 package handlerPublic
 
 import (
+	modelUser "backend/main/user/models"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -35,5 +39,33 @@ func TestCSVValue(t *testing.T) {
 		if got := CSVValue(c.v, c.kind); got != c.want {
 			t.Errorf("CSVValue(%v, %s) = %q, want %q", c.v, c.kind, got, c.want)
 		}
+	}
+}
+
+func TestTestingCSV(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cols := []CSVColumn{{Key: "a", Label: "Kolom A"}, {Key: "b", Label: "Kolom B"}}
+
+	// User testing: judul kolom + keterangan saja
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Set("claims", &modelUser.UserJWT{Role: TestingRole})
+	if !testingCSV(c, "data", cols) {
+		t.Fatal("role testing seharusnya dicegat")
+	}
+	want := "\xEF\xBB\xBFKolom A,Kolom B\n" + testingNote + "\n"
+	if got := rec.Body.String(); got != want {
+		t.Errorf("isi file = %q, want %q", got, want)
+	}
+	if cd := rec.Header().Get("Content-Disposition"); !strings.Contains(cd, "attachment") {
+		t.Errorf("Content-Disposition = %q", cd)
+	}
+
+	// User lain: tidak dicegat, belum ada yang ditulis
+	rec = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(rec)
+	c.Set("claims", &modelUser.UserJWT{Role: "RLE:REVENUE:ADMIN"})
+	if testingCSV(c, "data", cols) || rec.Body.Len() != 0 {
+		t.Error("role biasa tidak boleh dicegat")
 	}
 }

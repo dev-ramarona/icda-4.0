@@ -83,8 +83,30 @@ func CSVRow(doc bson.M, cols []CSVColumn) []string {
 	return out
 }
 
+// Role demo/presentasi: boleh melihat semua dan menekan tombol download,
+// tapi file hanya berisi judul kolom + keterangan (data asli tidak dikirim).
+const TestingRole = "RLE:TESTING:ADMIN"
+
+const testingNote = "USER TESTING: tidak bisa download data asli"
+
+// testingCSV menulis file kosong untuk user testing. Return true kalau
+// response sudah ditulis (pemanggil tidak boleh menulis data lagi).
+func testingCSV(c *gin.Context, name string, cols []CSVColumn) bool {
+	claims, ok := GetClaims(c)
+	if !ok || claims.Role != TestingRole {
+		return false
+	}
+	w := csvStart(c, name, cols)
+	_ = w.Write([]string{testingNote})
+	w.Flush()
+	return true
+}
+
 // WriteCSV menulis data yang sudah ada di memori (koleksi kecil)
 func WriteCSV(c *gin.Context, name string, cols []CSVColumn, rows [][]string) {
+	if testingCSV(c, name, cols) {
+		return
+	}
 	w := csvStart(c, name, cols)
 	for _, row := range rows {
 		_ = w.Write(row)
@@ -98,6 +120,10 @@ func WriteCSV(c *gin.Context, name string, cols []CSVColumn, rows [][]string) {
 // terakhir file berisi keterangan error supaya user tahu file tidak lengkap.
 func StreamCSV(c *gin.Context, name string, cols []CSVColumn, collection string,
 	pipeline mongo.Pipeline, row func(doc bson.M) []string) {
+	// User testing: tanpa query, data asli tidak pernah dibaca
+	if testingCSV(c, name, cols) {
+		return
+	}
 	if row == nil {
 		row = func(doc bson.M) []string { return CSVRow(doc, cols) }
 	}

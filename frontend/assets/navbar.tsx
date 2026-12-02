@@ -17,11 +17,10 @@ export default function AssetNavbar({
 }) {
   const divref = useRef<HTMLDivElement>(null);
   const path = usePathname();
-  const [lastPath, lastPathSet] = useState("x");
-  useEffect(
-    () => lastPathSet(path.split("/").filter(Boolean).pop() || ""),
-    [path],
-  );
+  // Segmen menu (/private/<menu>/...), supaya sub halaman seperti
+  // /private/flight/cargo tetap menandai menu Flight
+  const pathParts = path.split("/").filter(Boolean);
+  const lastPath = pathParts[1] ?? pathParts[0] ?? "";
 
   const [isopen, isopenSet] = useState(false);
   const [usopen, usopenSet] = useState(false);

@@ -9,7 +9,7 @@ import (
 // satu hari data: 10 flight, 100 seat, 80 pax, 5 jam, rev 1000, cost 600
 func day(date int32) modelFlight.FlightInsightTrend {
 	return modelFlight.FlightInsightTrend{Date: date, Flight: 10, Seat: 100, Pax: 80,
-		Flh: 5, Rev: 1000, Cost: 600, Cargo: 50, ProfitFlight: 7}
+		Flh: 5, Rev: 1000, Cost: 600, ProfitFlight: 7}
 }
 
 func days(from, to time.Time) []modelFlight.FlightInsightTrend {

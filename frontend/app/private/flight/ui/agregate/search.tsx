@@ -30,12 +30,15 @@ const searchFields = [
   "route_agregate",
 ] as const;
 
+// Dipakai juga oleh halaman Cargo (query key sama, target download beda)
 export default function SearchAgregates({
   querys,
   canDownload,
+  downloadTarget = "flight-agregates",
 }: {
-  querys: queryFlightType;
+  querys: Pick<queryFlightType, (typeof searchFields)[number]>;
   canDownload?: boolean;
+  downloadTarget?: string;
 }) {
   const [queryReplace, wait] = HandleQueryReplace();
 
@@ -143,7 +146,7 @@ export default function SearchAgregates({
           </AssetButton>
           {canDownload && (
             <AssetDownload
-              target="flight-agregates"
+              target={downloadTarget}
               params={{
                 date_start: querys.dot_start_agregate,
                 date_end: querys.dot_end_agregate,

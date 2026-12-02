@@ -66,7 +66,6 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 				{Key: "pax_monthly", Value: bson.D{{Key: "$sum", Value: "$total_passenger"}}},
 				{Key: "flh_monthly", Value: bson.D{{Key: "$sum", Value: "$flight_hour"}}},
 				{Key: "rev_monthly", Value: bson.D{{Key: "$sum", Value: "$total_revenue"}}},
-				{Key: "cargo_monthly", Value: bson.D{{Key: "$sum", Value: "$cargo_revenue"}}},
 				{Key: "cost_monthly", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$multiply", Value: bson.A{"$cost_perhour", "$flight_hour"}}}}}},
 				{Key: "profit_flight_monthly", Value: bson.D{{Key: "$sum", Value: bson.D{
@@ -87,8 +86,6 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$flight_hour", 0}}}}}},
 				{Key: "rev_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$total_revenue", 0}}}}}},
-				{Key: "cargo_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
-					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$cargo_revenue", 0}}}}}},
 				// cost harian dihitung sama dengan cost bulanan (cost_perhour * flight_hour)
 				{Key: "cost_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], bson.D{
@@ -187,7 +184,6 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 				{Key: "pax_monthly", Value: bson.D{{Key: "$sum", Value: "$total_passenger"}}},
 				{Key: "flh_monthly", Value: bson.D{{Key: "$sum", Value: "$flight_hour"}}},
 				{Key: "rev_monthly", Value: bson.D{{Key: "$sum", Value: "$total_revenue"}}},
-				{Key: "cargo_monthly", Value: bson.D{{Key: "$sum", Value: "$cargo_revenue"}}},
 				{Key: "cost_monthly", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$multiply", Value: bson.A{"$cost_perhour", "$flight_hour"}}}}}},
 				{Key: "profit_flight_monthly", Value: bson.D{{Key: "$sum", Value: bson.D{
@@ -206,8 +202,6 @@ func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) 
 				// rev_daily sebelumnya tidak ada, sehingga rph/rpp/profit harian selalu null
 				{Key: "rev_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$total_revenue", 0}}}}}},
-				{Key: "cargo_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
-					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], "$cargo_revenue", 0}}}}}},
 				{Key: "cost_daily", Value: bson.D{{Key: "$sum", Value: bson.D{
 					{Key: "$cond", Value: bson.A{findSpesific["find_last_date"], bson.D{
 						{Key: "$multiply", Value: bson.A{"$cost_perhour", "$flight_hour"}}}, 0}}}}}},
@@ -304,7 +298,6 @@ func trendStages(match any) bson.A {
 			{Key: "pax", Value: bson.D{{Key: "$sum", Value: "$total_passenger"}}},
 			{Key: "flh", Value: bson.D{{Key: "$sum", Value: "$flight_hour"}}},
 			{Key: "rev", Value: bson.D{{Key: "$sum", Value: "$total_revenue"}}},
-			{Key: "cargo", Value: bson.D{{Key: "$sum", Value: "$cargo_revenue"}}},
 			{Key: "cost", Value: bson.D{{Key: "$sum", Value: bson.D{
 				{Key: "$multiply", Value: bson.A{"$cost_perhour", "$flight_hour"}}}}}},
 			{Key: "profit_flight", Value: bson.D{{Key: "$sum", Value: bson.D{

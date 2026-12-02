@@ -163,7 +163,6 @@ export type InsightTypeTrend = {
   lf: number;
   flh: number;
   rev: number;
-  cargo: number;
   cost: number;
   rph: number;
   rpp: number;

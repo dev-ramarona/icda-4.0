@@ -35,7 +35,7 @@ import {
 } from "@/lib/kpi";
 
 // Metric options, written as the question management asks
-type Metric = "rph" | "profit" | "rev" | "cargo";
+type Metric = "rph" | "profit" | "rev";
 const METRICS: Record<
   Metric,
   {
@@ -64,12 +64,6 @@ const METRICS: Record<
     title: "Total revenue against total operating cost",
     bar: "rev",
     compare: "cost",
-    sub: "flight",
-  },
-  cargo: {
-    label: "Cargo",
-    title: "Cargo revenue",
-    bar: "cargo",
     sub: "flight",
   },
 };

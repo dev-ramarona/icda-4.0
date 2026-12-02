@@ -27,3 +27,10 @@ export const PermitFlight = {
   revenueDetailDownload: "PMT_FLIGHT_GET_REVENUE_DETAIL_DOWNLOAD",
   manifestDetailDownload: "PMT_FLIGHT_GET_MANIFEST_DETAIL_DOWNLOAD",
 };
+
+// Permit flight cargo (sub CARGO)
+export const PermitCargo = {
+  insight: "PMT_FLIGHT_GET_CARGO_INSIGHT_VIEW",
+  aggregates: "PMT_FLIGHT_GET_CARGO_AGGREGATES_VIEW",
+  aggregatesDownload: "PMT_FLIGHT_GET_CARGO_AGGREGATES_DOWNLOAD",
+};

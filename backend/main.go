@@ -20,6 +20,7 @@ func main() {
 	}
 	handlerPublic.GetAllenv()
 	handlerPublic.ConnectDB()
+	go handlerFlight.EnsureCargoIndexes() // koleksi baru, tidak menunda start server
 	r := gin.Default()
 	vOne := r.Group("/icda/v1")
 	vOne.Use(handlerPublic.InternalOnly())
@@ -69,6 +70,12 @@ func main() {
 		flight.GET("/details", detailView, handlerFlight.Details)
 		// Download: permit per sub format (REVENUE/MANIFEST) dicek lagi di handler
 		flight.GET("/details/download", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_DETAIL_DOWNLOAD", "PMT_FLIGHT_GET_MANIFEST_DETAIL_DOWNLOAD"), handlerFlight.DetailsDownload)
+
+		// Sub CARGO (koleksi cargo_crgsmr)
+		flight.GET("/cargo/initials", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_CARGO_INSIGHT_VIEW", "PMT_FLIGHT_GET_CARGO_AGGREGATES_VIEW"), handlerFlight.CargoInitials)
+		flight.GET("/cargo/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_CARGO_INSIGHT_VIEW"), handlerFlight.CargoInsight)
+		flight.GET("/cargo/agregates", handlerPublic.RequirePermit("PMT_FLIGHT_GET_CARGO_AGGREGATES_VIEW"), handlerFlight.CargoAgregates)
+		flight.GET("/cargo/agregates/download", handlerPublic.RequirePermit("PMT_FLIGHT_GET_CARGO_AGGREGATES_DOWNLOAD"), handlerFlight.CargoAgregatesDownload)
 	}
 
 	// Master data (collection apndix_* lama). Sub dicek dari URL,

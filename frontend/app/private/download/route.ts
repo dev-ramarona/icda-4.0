@@ -12,6 +12,8 @@ function targetPath(target: string): string | null {
   if (target === "flight-details") return "/icda/v1/flight/details/download";
   if (target === "flight-agregates")
     return "/icda/v1/flight/agregates/download";
+  if (target === "flight-cargo")
+    return "/icda/v1/flight/cargo/agregates/download";
   const user = /^user-(account|role|format|permit)$/.exec(target);
   if (user) return `/icda/v1/user/download/${user[1]}`;
   const master = /^master-([A-Z0-9]+)$/.exec(target);

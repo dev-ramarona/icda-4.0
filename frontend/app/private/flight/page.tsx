@@ -6,7 +6,8 @@ import FetchInsight from "./ui/insight/fetch";
 import FetchDetail from "./ui/detail/fetch";
 import { ListInitial } from "./handlers/flight";
 import { LibFormatNumberToDate } from "@/lib/format";
-import { LibHasPermit, PermitFlight } from "@/lib/permit";
+import { LibHasPermit, PermitCargo, PermitFlight } from "@/lib/permit";
+import FlightTabs from "./ui/tabs";
 
 export default async function Page(props: {
   searchParams: Promise<queryFlightType>;
@@ -40,7 +41,8 @@ export default async function Page(props: {
   );
 
   // Download CSV per modul; detail dicek lagi per sub format (REVENUE/MANIFEST)
-  const can = (key: string) => LibHasPermit(verifyToken.permitkey, key);
+  const can = (...keys: string[]) =>
+    LibHasPermit(verifyToken.permitkey, ...keys);
   const detailDownload = [
     can(PermitFlight.revenueDetailDownload) ? "REVENUE" : "",
     can(PermitFlight.manifestDetailDownload) ? "MANIFEST" : "",
@@ -52,6 +54,9 @@ export default async function Page(props: {
         title="Flight performance"
         desc="Profitability, load factor and route performance"
       />
+      {can(PermitCargo.insight, PermitCargo.aggregates) && (
+        <FlightTabs active="passenger" />
+      )}
       {noInsight && noAgregate && noDetail && (
         <div className="p-10 text-center text-sm text-slate-500">
           Anda belum punya akses ke data flight. Hubungi admin untuk meminta
