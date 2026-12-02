@@ -360,6 +360,12 @@ func Insight(c *gin.Context) {
 // agregateFind: filter role + filter user untuk tabel aggregates dan download.
 // Return false kalau response error sudah ditulis.
 func agregateFind(c *gin.Context) (bson.M, bool) {
+	return agregateFilter(c, true)
+}
+
+// agregateFilter: withFlightNumber=false kalau filter flight number dipasang
+// sendiri setelah record join disatukan (lihat flightNumberMatch).
+func agregateFilter(c *gin.Context, withFlightNumber bool) (bson.M, bool) {
 
 	// Filter berdasarkan role (sebelumnya endpoint ini tidak memfilter role,
 	// sehingga user bisa melihat data di luar hak aksesnya)
@@ -393,7 +399,7 @@ func agregateFind(c *gin.Context) (bson.M, bool) {
 	if v := strings.TrimSpace(c.Query("departure")); v != "" {
 		conds = append(conds, bson.M{"departure": strings.ToUpper(v)})
 	}
-	if v := strings.TrimSpace(c.Query("flight_number")); v != "" {
+	if v := strings.TrimSpace(c.Query("flight_number")); v != "" && withFlightNumber {
 		regex := handlerPublic.SearchRegex(v)
 		conds = append(conds, bson.M{"$or": bson.A{
 			bson.M{"flight_number_operating": regex},

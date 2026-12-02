@@ -48,19 +48,18 @@ type reportGroup struct {
 		Airline string `bson:"a"`
 		Flight  string `bson:"f"`
 	} `bson:"_id"`
-	Flight       int32    `bson:"flight"`
-	Seat         int64    `bson:"seat"`
-	Pax          int64    `bson:"pax"`
-	Flh          float64  `bson:"flh"`
-	Rev          float64  `bson:"rev"`
-	Cost         float64  `bson:"cost"`
-	ProfitFlight int32    `bson:"profit_flight"`
-	Joined       int32    `bson:"joined"`
-	Marketing    []string `bson:"marketing"`
-	Routes       []string `bson:"routes"`
-	Regions      []string `bson:"regions"`
-	Dates        []int32  `bson:"dates"`
-	Keys         []string `bson:"keys"`
+	Flight       int32      `bson:"flight"`
+	Seat         int64      `bson:"seat"`
+	Pax          int64      `bson:"pax"`
+	Flh          float64    `bson:"flh"`
+	Rev          float64    `bson:"rev"`
+	Cost         float64    `bson:"cost"`
+	ProfitFlight int32      `bson:"profit_flight"`
+	Marketing    [][]string `bson:"marketing"` // per penerbangan: flight number asal
+	Routes       []string   `bson:"routes"`
+	Regions      []string   `bson:"regions"`
+	Dates        []int32    `bson:"dates"`
+	Keys         [][]string `bson:"keys"` // per penerbangan: primary_key semua record
 }
 
 // Kargo per penerbangan (primary_key)
@@ -134,7 +133,8 @@ func buildReport(c *gin.Context) (modelFlight.FlightReport, bool) {
 		return report, false
 	}
 	// Filter role + filter Flight list; tanggal diganti rentang yang sudah divalidasi
-	find, ok := agregateFind(c)
+	// (flight number difilter setelah record join disatukan, lihat bawah)
+	find, ok := agregateFilter(c, false)
 	if !ok {
 		return report, false
 	}
@@ -144,7 +144,17 @@ func buildReport(c *gin.Context) (modelFlight.FlightReport, bool) {
 	report.Cargo = hasPermit(c, cargoInsightPermit)
 
 	// Penumpang: semua penerbangan PDC (sama dengan tampilan Per flight)
-	pipeline := flightSource(find, nil)
+	// Record join sudah disatukan per penerbangan fisik (seat/flh tidak dobel)
+	pipeline := flightOperated(find)
+	// Filter flight number per penerbangan fisik: cocok kalau nomor join atau
+	// salah satu nomor asal cocok, dan pax semua record tetap terhitung.
+	if v := strings.TrimSpace(c.Query("flight_number")); v != "" {
+		regex := handlerPublic.SearchRegex(v)
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: bson.M{"$or": bson.A{
+			bson.M{"flight_number_operating": regex},
+			bson.M{"marketing_numbers": regex},
+		}}}})
+	}
 	pipeline = append(pipeline,
 		bson.D{{Key: "$group", Value: bson.M{
 			"_id":    bson.M{"a": "$airline_operating", "f": "$flight_number_operating"},
@@ -156,13 +166,11 @@ func buildReport(c *gin.Context) (modelFlight.FlightReport, bool) {
 			"cost":   bson.M{"$sum": "$total_cost"},
 			"profit_flight": bson.M{"$sum": bson.M{"$cond": bson.A{
 				bson.M{"$gte": bson.A{"$revenue_perhour", "$cost_perhour"}}, 1, 0}}},
-			"joined": bson.M{"$max": bson.M{"$cond": bson.A{
-				bson.M{"$ne": bson.A{"$flight_number_operating", "$flight_number_marketing"}}, 1, 0}}},
-			"marketing": bson.M{"$addToSet": "$flight_number_marketing"},
+			"marketing": bson.M{"$push": "$marketing_numbers"},
 			"routes":    bson.M{"$addToSet": "$route_operating"},
 			"regions":   bson.M{"$addToSet": "$region"},
 			"dates":     bson.M{"$addToSet": "$date_operating"},
-			"keys":      bson.M{"$push": "$primary_key"},
+			"keys":      bson.M{"$push": "$primary_keys"},
 		}}},
 	)
 
@@ -214,7 +222,6 @@ func buildReport(c *gin.Context) (modelFlight.FlightReport, bool) {
 		row := modelFlight.FlightReportRow{
 			Airline:      g.ID.Airline,
 			FlightNumber: g.ID.Flight,
-			Joined:       g.Joined > 0,
 			Routes:       cleanSorted(g.Routes),
 			Regions:      cleanSorted(g.Regions),
 			Flight:       g.Flight,
@@ -227,18 +234,26 @@ func buildReport(c *gin.Context) (modelFlight.FlightReport, bool) {
 			ProfitFlight: g.ProfitFlight,
 			Marketing:    []string{},
 		}
-		for _, m := range cleanSorted(g.Marketing) {
+		for _, m := range cleanSorted(slices.Concat(g.Marketing...)) {
 			if m != g.ID.Flight {
 				row.Marketing = append(row.Marketing, m)
 			}
 		}
+		row.Joined = len(row.Marketing) > 0
 		sortFlightNumbers(row.Marketing)
-		for _, key := range g.Keys {
-			if k, found := cargo[key]; found {
+		// Kargo semua record join dihitung untuk satu penerbangan fisik
+		for _, keys := range g.Keys {
+			hasCargo := false
+			for _, key := range keys {
+				if k, found := cargo[key]; found {
+					hasCargo = true
+					row.CargoAwb += k.Awb
+					row.CargoCw += k.Cw
+					row.CargoRev += k.Rev
+				}
+			}
+			if hasCargo {
 				row.CargoFlight++
-				row.CargoAwb += k.Awb
-				row.CargoCw += k.Cw
-				row.CargoRev += k.Rev
 			}
 		}
 		for _, d := range g.Dates {

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -113,7 +114,7 @@ func cleanSorted(list []string) []string {
 		}
 	}
 	sort.Strings(out)
-	return out
+	return slices.Compact(out) // tanpa duplikat
 }
 
 func slicesSortInt32(list []int32) {

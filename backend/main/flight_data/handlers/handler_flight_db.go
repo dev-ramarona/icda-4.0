@@ -46,7 +46,7 @@ func GetInitial(find bson.M, sort bson.D, page, limit int) (
 // Get Insight
 func GetInsight(findGeneral, findSpesific bson.M, sort bson.D, page, limit int) (
 	modelPublic.PublicPagedata[modelFlight.FlightInsight], error) {
-	pipeline := flightSource(findGeneral, nil)
+	pipeline := flightOperated(findGeneral)
 	pipeline = append(pipeline, bson.D{{Key: "$facet", Value: bson.M{
 
 		// Trend rev per hour
@@ -337,7 +337,7 @@ func trendStages(match any) bson.A {
 // GetTrendDays: trend per tanggal untuk rentang bebas (periode panjang).
 // find = filter role + airline/region + date_operating rentang tsb.
 func GetTrendDays(find bson.M, match bson.M) ([]modelFlight.FlightInsightTrend, error) {
-	pipeline := flightSource(find, nil)
+	pipeline := flightOperated(find)
 	for _, stage := range trendStages(match) {
 		// tiap stage berupa bson.M dengan satu key, mongo.Pipeline butuh bson.D
 		for key, value := range stage.(bson.M) {
