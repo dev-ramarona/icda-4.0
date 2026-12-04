@@ -389,7 +389,7 @@ func formatConds(filters []modelUser.UserRolesFilter) bson.A {
 }
 
 // Format detail yang boleh dipakai user: menu FLIGHT, module DETAIL,
-// sub yang punya permit PMT_FLIGHT_GET_<SUB>_DETAIL_VIEW, dan key format
+// sub yang punya permit PMT:FLIGHT:<SUB>:DETAIL:VIEW, dan key format
 // ada di token (atau SUPER).
 func allowedDetailFormats(claims *modelUser.UserJWT) ([]modelUser.UserFormats, error) {
 	find := bson.M{"menu": "FLIGHT", "module": "DETAIL", "status": bson.M{"$ne": "inactive"}}
@@ -407,7 +407,7 @@ func allowedDetailFormats(claims *modelUser.UserJWT) ([]modelUser.UserFormats, e
 	super := slices.Contains(claims.PermitKey, "SUPER")
 	out := []modelUser.UserFormats{}
 	for _, f := range rows.Data {
-		if super || slices.Contains(claims.PermitKey, "PMT_FLIGHT_GET_"+f.Sub+"_DETAIL_VIEW") {
+		if super || slices.Contains(claims.PermitKey, modelUser.PermitKey("FLIGHT", f.Sub, "DETAIL", "VIEW")) {
 			out = append(out, f)
 		}
 	}
@@ -476,8 +476,10 @@ func detailQuery(c *gin.Context, action string) (modelUser.UserFormats, bson.M, 
 		return format, nil, nil, false
 	}
 	format = formats[idx]
+	handlerPublic.SetLogSub(c, format.Sub)
+	handlerPublic.SetLogTarget(c, format.Key)
 	if action != "VIEW" && !slices.Contains(claims.PermitKey, "SUPER") &&
-		!slices.Contains(claims.PermitKey, "PMT_FLIGHT_GET_"+format.Sub+"_DETAIL_"+action) {
+		!slices.Contains(claims.PermitKey, modelUser.PermitKey("FLIGHT", format.Sub, "DETAIL", action)) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "akses ditolak"})
 		return format, nil, nil, false
 	}
@@ -487,7 +489,11 @@ func detailQuery(c *gin.Context, action string) (modelUser.UserFormats, bson.M, 
 	if !ok {
 		return format, nil, nil, false
 	}
-	pre, _ := splitFilter(findRole)
+	pre, post := splitFilter(findRole)
+	if len(post) > 0 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "role filter cannot be applied to detail data, ask the admin to update the role"})
+		return format, nil, nil, false
+	}
 	conds := bson.A{}
 	for k, v := range pre {
 		conds = append(conds, bson.M{k: v})

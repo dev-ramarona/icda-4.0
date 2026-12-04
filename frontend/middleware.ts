@@ -9,17 +9,23 @@ import {
   readAccessCookie,
 } from "./lib/cookie";
 
-// Function async validation token
-async function checkAccessToken(token: string | undefined) {
+// Halaman ganti password: satu-satunya halaman untuk akun passive
+const PASSWORD_PAGE = "/private/password";
+
+// Validasi token. Return null kalau tidak valid, selain itu mustchange
+// (akun passive yang wajib ganti password).
+async function checkAccessToken(
+  token: string | undefined,
+): Promise<{ mustchange: boolean } | null> {
   const accessSecretKey = new TextEncoder().encode(
     process.env.JWT_ACCESS_SECRET,
   );
-  if (!token) return false;
+  if (!token) return null;
   try {
-    await jwtVerify(token, accessSecretKey);
-    return true;
+    const { payload } = await jwtVerify(token, accessSecretKey);
+    return { mustchange: payload.mustchange === true };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -43,9 +49,18 @@ export async function middleware(req: NextRequest) {
   const isProtected = ["/private"].some((p) => pathname.startsWith(p));
   if (!isProtected) return NextResponse.next();
 
+  // Akun passive hanya boleh membuka halaman ganti password
+  const mustRedirect = (mustchange: boolean) =>
+    mustchange && pathname !== PASSWORD_PAGE;
+
   // next if access token valid
   const accessToken = readAccessCookie((name) => req.cookies.get(name)?.value);
-  if (await checkAccessToken(accessToken)) return NextResponse.next();
+  const valid = await checkAccessToken(accessToken);
+  if (valid) {
+    if (mustRedirect(valid.mustchange))
+      return NextResponse.redirect(new URL(PASSWORD_PAGE, req.url));
+    return NextResponse.next();
+  }
 
   // Process refresh token
   const refreshToken = req.cookies.get("refresh_token")?.value;
@@ -61,7 +76,10 @@ export async function middleware(req: NextRequest) {
       const newRefreshToken = `refresh_token=${tokens.refresh_token}`;
       const requestHeaders = new Headers(req.headers);
       requestHeaders.set("cookie", `${newAccessToken}; ${newRefreshToken}`);
-      const res = NextResponse.next({ request: { headers: requestHeaders } });
+      const fresh = await checkAccessToken(tokens.access_token);
+      const res = mustRedirect(fresh?.mustchange ?? false)
+        ? NextResponse.redirect(new URL(PASSWORD_PAGE, req.url))
+        : NextResponse.next({ request: { headers: requestHeaders } });
 
       // Updete header cookie token for next trigger
       const secure = cookieSecure(req.headers.get("x-forwarded-proto"));

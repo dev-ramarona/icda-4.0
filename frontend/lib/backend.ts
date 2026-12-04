@@ -13,10 +13,27 @@ type BackendOptions = {
   accessToken?: string;
   clientIp?: string;
 };
+// IP asli user dari request yang sedang berjalan (untuk activity log dan
+// rate limit di backend). Di luar request (mis. build) = undefined.
+async function requestIp(): Promise<string | undefined> {
+  try {
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    return (
+      h.get("x-forwarded-for")?.split(",")[0].trim() ||
+      h.get("x-real-ip") ||
+      undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 export async function backendFetch<anyParam>(
   path: string,
   opts: BackendOptions = {},
 ): Promise<{ ok: boolean; status: number; data: anyParam }> {
+  const clientIp = opts.clientIp ?? (await requestIp());
   try {
     const res = await fetch(`${backendDomain}${path}`, {
       method: opts.method ?? "GET",
@@ -27,7 +44,7 @@ export async function backendFetch<anyParam>(
           ? { Authorization: `Bearer ${opts.accessToken}` }
           : {}),
         // IP asli user, dipakai backend untuk rate limit login per user
-        ...(opts.clientIp ? { "X-Forwarded-For": opts.clientIp } : {}),
+        ...(clientIp ? { "X-Forwarded-For": clientIp } : {}),
       },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       cache: "no-store",

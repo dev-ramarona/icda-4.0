@@ -2,7 +2,6 @@ package utilUser
 
 import (
 	mdlUsrconf "backend/main/user/models"
-	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -15,15 +14,14 @@ func TestJWTAccessPack(t *testing.T) {
 	for _, sub := range []string{"MILEAGE", "BLOCKTIME", "CHARTER", "JOINFLIGHT",
 		"FAREBASE", "TAXES", "REGION", "SEATASSIGN", "FLIGHTLIST", "FLIGHTHOUR",
 		"FLIGHTNUMBER", "CURRENCY", "CLASSLEVEL", "FREEBAGGAGE", "COSTPERHOUR"} {
-		for _, act := range []string{"GET_%s_DATA_VIEW", "POST_%s_DATA_CREATE",
-			"PATCH_%s_DATA_UPDATE", "GET_%s_DATA_DOWNLOAD"} {
-			permits = append(permits, "PMT_MASTER_"+fmt.Sprintf(act, sub))
+		for _, act := range []string{"VIEW", "CREATE", "UPDATE", "DOWNLOAD"} {
+			permits = append(permits, mdlUsrconf.PermitKey("MASTER", sub, "DATA", act))
 		}
 	}
-	permits = append(permits, "PMT_FLIGHT_GET_MANIFEST_DETAIL_VIEW",
-		"PMT_FLIGHT_GET_REVENUE_DETAIL_DOWNLOAD")
-	formats := []string{"FMT:MANIFEST:DETAIL", "FMT:MANIFEST:AGGREGATE",
-		"FMT:MANIFEST:TICKET", "FMT:MANIFEST:BAGGAGE", "FMT:REVENUE:DETAIL"}
+	permits = append(permits, "PMT:FLIGHT:MANIFEST:DETAIL:VIEW",
+		"PMT:FLIGHT:REVENUE:DETAIL:DOWNLOAD")
+	formats := []string{"FMT:FLIGHT:MANIFEST:DETAIL:ALL", "FMT:FLIGHT:MANIFEST:AGGREGATES:DEFAULT",
+		"FMT:FLIGHT:MANIFEST:DETAIL:TICKET", "FMT:FLIGHT:MANIFEST:DETAIL:BAGGAGE", "FMT:FLIGHT:REVENUE:DETAIL:ALL"}
 	menus := []mdlUsrconf.UserMenuClaim{
 		{Key: "MASTER", Title: "Master Data", Detail: "Master & reference data",
 			Description: "Centralized management of master and reference data",
@@ -32,7 +30,7 @@ func TestJWTAccessPack(t *testing.T) {
 			Description: "Flight related passenger and sales information",
 			Path:        "/flight", Icon: "plane", Subs: []string{"MANIFEST", "REVENUE"}},
 	}
-	user := mdlUsrconf.UserAccounts{Username: "TESTER", NameFull: "TESTER NAME", Role: "RLE:TEST"}
+	user := mdlUsrconf.UserAccounts{Username: "TESTER", NameFull: "TESTER NAME", Role: "RLE:TEST:ALL:VIEW:NONE"}
 	role := mdlUsrconf.UserRoles{Permits: permits, Formats: formats}
 
 	token, err := GenerateJWTAccess(user, role, menus, time.Minute, "secret")
@@ -53,12 +51,28 @@ func TestJWTAccessPack(t *testing.T) {
 	if len(claims.Menus) != 2 || claims.Menus[1].Path != "/flight" || claims.Menus[0].Subs[1] != "TAXES" {
 		t.Errorf("menu tidak kembali utuh: %+v", claims.Menus)
 	}
-	if claims.Username != "TESTER" || claims.Role != "RLE:TEST" || claims.Pack != "" {
+	if claims.Username != "TESTER" || claims.Role != "RLE:TEST:ALL:VIEW:NONE" || claims.Pack != "" {
 		t.Errorf("identitas salah: %+v", claims)
 	}
 
 	// Pack rusak (tetap ditandatangani benar) harus ditolak
 	if _, err := unpackClaims("bukan-deflate"); err == nil {
 		t.Error("pack rusak seharusnya error")
+	}
+}
+
+// Token akun passive: tanpa hak akses, hanya tanda wajib ganti password
+func TestJWTPassword(t *testing.T) {
+	user := mdlUsrconf.UserAccounts{Username: "TESTER", Role: "RLE:TEST:ALL:VIEW:NONE"}
+	token, err := GenerateJWTPassword(user, time.Minute, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := ParseToken(token, []byte("secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !claims.MustChange || len(claims.PermitKey) != 0 || len(claims.Menus) != 0 {
+		t.Errorf("token passive salah: %+v", claims)
 	}
 }

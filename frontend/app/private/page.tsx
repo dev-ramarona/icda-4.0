@@ -4,6 +4,8 @@ import Link from "next/link";
 import { AssetIconMenu } from "@/assets/icon";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
 
+export const metadata = { title: "Home" };
+
 // Main page
 export default async function Page() {
   const accessToken = await getAccessToken();
@@ -11,12 +13,14 @@ export default async function Page() {
   return (
     <main className="h-full">
       <HeaderAsset
+        icon="home"
         title={
           verifyToken.namefull
             ? `Welcome, ${verifyToken.namefull.split(" ")[0]}`
             : "Welcome"
         }
         desc="Choose a dashboard to open"
+        crumbs={[]}
       />
       <div className="mx-auto max-w-6xl px-6 py-10">
         {verifyToken.menus.length === 0 && (

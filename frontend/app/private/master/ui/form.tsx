@@ -62,7 +62,9 @@ export default function FormMaster({
   // Create: semua field key/edit/virtual. Update: key (read only kecuali
   // tabel mengizinkan ubah key) + field edit.
   const fields = table.fields.filter((f) =>
-    create ? f.is_key || f.edit || f.virtual : !f.virtual && (f.is_key || f.edit),
+    create
+      ? f.is_key || f.edit || f.virtual
+      : !f.virtual && (f.is_key || f.edit),
   );
   const hasHistory = table.fields.some((f) => f.key === "hstory");
   const label = `${create ? "Create" : "Update"} ${table.title}`;
@@ -128,8 +130,8 @@ export default function FormMaster({
 
       {!create && hasHistory && (
         <div className="col-span-1 text-xs text-slate-500 md:col-span-2">
-          The previous value is kept in the history column, the same way the
-          old ICDA did.
+          The previous value is kept in the history column, the same way the old
+          ICDA did.
         </div>
       )}
       <div className="col-span-1 w-full py-1 text-center text-red-600 md:col-span-2">

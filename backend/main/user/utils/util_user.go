@@ -107,6 +107,21 @@ func GenerateJWTAccess(user mdlUsrconf.UserAccounts, role mdlUsrconf.UserRoles, 
 	return jwtToken.SignedString([]byte(secret))
 }
 
+// Generate JWT akun passive: tanpa permit/format/menu, hanya boleh dipakai
+// untuk ganti password (dicek di JWTAuth).
+func GenerateJWTPassword(user mdlUsrconf.UserAccounts, tokenTTL time.Duration, secret string) (string, error) {
+	claims := mdlUsrconf.UserJWT{
+		Username:   user.Username,
+		NameFull:   user.NameFull,
+		Role:       user.Role,
+		MustChange: true,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenTTL)),
+			IssuedAt:  jwt.NewNumericDate(time.Now())}}
+	jwtToken := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return jwtToken.SignedString([]byte(secret))
+}
+
 // Generate JWT Refresh (hanya identitas, hak akses dibaca ulang saat refresh)
 func GenerateJWTRefresh(user mdlUsrconf.UserAccounts, tokenTTL time.Duration, secret string) (string, error) {
 	claims := mdlUsrconf.UserJWT{
@@ -156,7 +171,7 @@ func ParseToken(tokenStr string, secret []byte) (*mdlUsrconf.UserJWT, error) {
 const packMaxSize = 1 << 20
 
 // packClaims: JSON -> deflate -> base64url. Daftar permit sangat berulang
-// (PMT_MASTER_GET_..._DATA_VIEW) sehingga turun ~80%. Frontend membuka
+// (PMT:MASTER:...:DATA:VIEW) sehingga turun ~80%. Frontend membuka
 // dengan cara yang sama di lib/session.ts (zlib.inflateRawSync).
 func packClaims(pack mdlUsrconf.UserJWTPack) (string, error) {
 	raw, err := json.Marshal(pack)

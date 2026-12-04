@@ -1,11 +1,12 @@
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Info } from "lucide-react";
 import type { ReactNode } from "react";
-import { KpiStatus, percentChange, SERIES } from "@/lib/kpi";
+import { GRADIENT, KpiStatus, percentChange, SERIES } from "@/lib/kpi";
 import { AssetStatus } from "./status";
 
-// Small trend line: history in muted ink, latest point in accent
-function Sparkline({ values }: { values: number[] }) {
-  const data = values.filter((v) => Number.isFinite(v)).slice(-12);
+// Small trend line: history in muted ink, latest point in accent.
+// Nilai negatif (rugi) diberi titik merah; titik terakhir merah kalau loss.
+function Sparkline({ values, loss }: { values: number[]; loss?: boolean }) {
+  const data = values.filter((v) => Number.isFinite(v));
   if (data.length < 2) return null;
   const min = Math.min(...data);
   const max = Math.max(...data);
@@ -35,11 +36,25 @@ function Sparkline({ values }: { values: number[] }) {
         strokeLinecap="round"
         vectorEffect="non-scaling-stroke"
       />
+      {data.map((v, i) =>
+        v < 0 && i < data.length - 1 ? (
+          <circle
+            key={i}
+            cx={points[i][0]}
+            cy={points[i][1]}
+            r={2}
+            fill={GRADIENT.lowStart}
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : null,
+      )}
       <circle
         cx={last[0]}
         cy={last[1]}
         r={3}
-        fill={SERIES.primary}
+        fill={
+          loss || data[data.length - 1] < 0 ? GRADIENT.lowStart : SERIES.primary
+        }
         stroke="#fff"
         strokeWidth={1.5}
         vectorEffect="non-scaling-stroke"
@@ -58,9 +73,14 @@ export default function AssetKpi({
   status,
   statusLabel,
   spark,
+  sparkRange,
   icon,
   hint,
   baseline = "30-day avg",
+  deltaKind = "percent",
+  neutral,
+  loss,
+  children,
 }: {
   label: string;
   value: number;
@@ -70,19 +90,46 @@ export default function AssetKpi({
   status?: KpiStatus;
   statusLabel?: string;
   spark?: number[];
+  // Tanggal awal & akhir sparkline, tampil di bawah garis
+  sparkRange?: [string, string];
   icon?: ReactNode;
   hint?: string;
   baseline?: string;
+  // percent: perubahan %, points: selisih nilai persen (pts), amount: selisih nominal
+  deltaKind?: "percent" | "points" | "amount";
+  // true = naik/turun tidak bisa dinilai baik/buruk (warna abu-abu)
+  neutral?: boolean;
+  // true = nilai ditampilkan merah (mis. rugi)
+  loss?: boolean;
+  // Isi tambahan di bawah sparkline (mis. komposisi)
+  children?: ReactNode;
 }) {
-  const delta = previous === undefined ? null : percentChange(value, previous);
-  const direction =
-    delta === null || Math.abs(delta) < 0.05
-      ? "flat"
-      : delta > 0
-        ? "up"
-        : "down";
+  const delta =
+    previous === undefined
+      ? null
+      : deltaKind === "percent"
+        ? percentChange(value, previous)
+        : value - previous;
+  const flat =
+    delta === null ||
+    delta === 0 ||
+    (deltaKind !== "amount" && Math.abs(delta) < 0.05);
+  const direction = flat ? "flat" : delta > 0 ? "up" : "down";
   const good =
-    direction === "flat" ? null : (direction === "up") === higherIsBetter;
+    direction === "flat" || neutral
+      ? null
+      : (direction === "up") === higherIsBetter;
+  const sign = delta !== null && delta > 0 ? "+" : "";
+  const deltaText =
+    delta === null
+      ? "n/a"
+      : direction === "flat"
+        ? "no change"
+        : deltaKind === "points"
+          ? `${sign}${delta.toFixed(1)} pts`
+          : deltaKind === "amount"
+            ? `${sign}${format(delta)}`
+            : `${sign}${delta.toFixed(1)}%`;
   const DeltaIcon =
     direction === "up"
       ? ArrowUpRight
@@ -122,7 +169,7 @@ export default function AssetKpi({
 
       {/* Value */}
       <p
-        className="truncate text-2xl leading-tight font-semibold tracking-tight text-slate-900"
+        className={`truncate text-2xl leading-tight font-semibold tracking-tight ${loss ? "text-[#d03b3b]" : "text-slate-900"}`}
         title={format(value)}
       >
         {format(value)}
@@ -135,9 +182,10 @@ export default function AssetKpi({
             className={`inline-flex items-center font-semibold ${deltaColor}`}
           >
             <DeltaIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {delta === null
-              ? "n/a"
-              : `${delta > 0 ? "+" : ""}${delta.toFixed(1)}%`}
+            {deltaText}
+            {direction !== "flat" && (
+              <span className="sr-only">{direction}</span>
+            )}
           </span>
           <span className="text-slate-500">
             vs {baseline}{" "}
@@ -149,9 +197,31 @@ export default function AssetKpi({
       {/* Trend */}
       {spark && spark.length > 1 && (
         <div className="mt-auto pt-1">
-          <Sparkline values={spark} />
+          <Sparkline values={spark} loss={loss} />
+          {sparkRange && (
+            <div className="flex justify-between text-[0.625rem] text-slate-400">
+              <span>{sparkRange[0]}</span>
+              <span>{sparkRange[1]}</span>
+            </div>
+          )}
         </div>
       )}
+      {children}
     </div>
+  );
+}
+
+// Dua-tiga angka pendukung di bawah kartu KPI (label kiri, nilai kanan),
+// supaya tinggi kartu sebaris setara. Dipakai Flight dan Users.
+export function AssetFacts({ rows }: { rows: [string, string][] }) {
+  return (
+    <dl className="flex flex-col gap-0.5 pt-2 text-xs">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-2">
+          <dt className="text-slate-500">{k}</dt>
+          <dd className="font-semibold text-slate-700 tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

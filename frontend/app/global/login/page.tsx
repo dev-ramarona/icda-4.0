@@ -2,7 +2,7 @@
 
 import { AssetInput } from "@/assets/input";
 import ExploreUs from "./ui/exploreus";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { HandlerLogin, LoginState } from "./handlers/login";
 import AssetButton from "@/assets/button";
 import { KeyRound, UserSearch } from "lucide-react";
@@ -16,10 +16,12 @@ export default function Page() {
     initialState,
   );
 
-  // Monitor
-  useEffect(() => {
-    state.error && responseSet(state.error);
-  }, [state]);
+  // Pesan error dari hasil login terbaru (tanpa effect)
+  const [seen, seenSet] = useState(state);
+  if (state !== seen) {
+    seenSet(state);
+    if (state.error) responseSet(state.error);
+  }
   const onChange = () => responseSet("");
   return (
     <section className="relative flex h-full min-h-screen w-full items-center justify-center md:gap-3">

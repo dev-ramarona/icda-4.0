@@ -1,5 +1,5 @@
 "use client";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 
 // Manage query
@@ -39,15 +39,3 @@ export function LibPageArray(
   const end = Math.min(start + showPage - 1, totalPage);
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 }
-
-// export function HandleQueryReset() {
-//   const searchParam = useSearchParams();
-//   const pathName = usePathname();
-//   const router = useRouter();
-//   return function (queryx: string) {
-//     const setprm = new URLSearchParams(searchParam);
-//     for (const key of [...setprm.keys()])
-//       if (key.includes(queryx)) setprm.delete(key);
-//     router.push(`${pathName}?${setprm.toString()}`, { scroll: false });
-//   };
-// }

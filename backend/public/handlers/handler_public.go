@@ -58,6 +58,9 @@ func InternalOnly() gin.HandlerFunc {
 	}
 }
 
+// Route ganti password: satu-satunya yang boleh dipakai token akun passive
+const PasswordPath = "/icda/v1/user/password"
+
 // JWTAuth memvalidasi access token pada header Authorization: Bearer <token>.
 func JWTAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -70,6 +73,12 @@ func JWTAuth() gin.HandlerFunc {
 		claims, err := utlUsrconf.ParseToken(tokenStr, []byte(JWTaccess))
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token tidak valid atau kadaluarsa"})
+			return
+		}
+		// Akun passive hanya boleh ganti password
+		if claims.MustChange && c.FullPath() != PasswordPath {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error": "password harus diganti dulu", "code": "PASSWORD_CHANGE"})
 			return
 		}
 		c.Set("claims", claims)
@@ -105,8 +114,8 @@ func RequireAnyPermit(required ...string) gin.HandlerFunc {
 var paramRe = regexp.MustCompile(`^[A-Z0-9]+$`)
 
 // RequirePermitParam membentuk key permit dari parameter URL,
-// mis. ("PMT_USER_POST_%s_DATA_CREATE", "db") + /create/role
-// -> PMT_USER_POST_ROLE_DATA_CREATE
+// mis. ("PMT:USER:%s:DATA:CREATE", "db") + /create/role
+// -> PMT:USER:ROLE:DATA:CREATE
 func RequirePermitParam(pattern, param string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		value := strings.ToUpper(c.Param(param))
@@ -141,21 +150,10 @@ func checkPermit(c *gin.Context, required []string) {
 
 // RoleFilter mengubah filter role menjadi query mongo.
 // Field "all" (case-insensitive) berarti tanpa batasan.
-func RoleFilter(filters []modelUser.UserRolesFilter, find bson.M) bson.M {
-	if find == nil {
-		find = bson.M{}
-	}
-	for _, v := range filters {
-		if v.Field == "" || strings.EqualFold(v.Field, "all") {
-			continue
-		}
-		if strings.EqualFold(v.Operator, "out") {
-			find[v.Field] = bson.M{"$nin": v.Value}
-		} else {
-			find[v.Field] = bson.M{"$in": v.Value}
-		}
-	}
-	return find
+// Field yang boleh dipakai filter role (nama baru, lihat legacyField di
+// flight). Filter lain ditolak saat simpan role dan saat query data.
+var RoleFilterFields = map[string]bool{
+	"region": true, "airline_operating": true, "departure": true, "route_operating": true,
 }
 
 // SearchRegex membuat regex case-insensitive yang aman dari input user

@@ -1,4 +1,4 @@
-export function ContainsSearch(data: any, search: string): boolean {
+export function ContainsSearch(data: unknown, search: string): boolean {
   const keyword = search.toLowerCase();
 
   // Kalau string, langsung cari

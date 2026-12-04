@@ -4,6 +4,7 @@ import (
 	mdlUsrconf "backend/main/user/models"
 	utlUsrconf "backend/main/user/utils"
 	handler "backend/public/handlers"
+	"context"
 	"errors"
 	"log"
 	"net/http"
@@ -32,8 +33,21 @@ var validStatus = []string{"active", "passive", "inactive"}
 // Method HTTP yang boleh dipakai di permit
 var validMethod = []string{"GET", "POST", "PATCH", "PUT", "DELETE"}
 
-// Segmen key permit/format: huruf besar & angka saja
+// Segmen menu/sub/module/action: huruf besar & angka saja
 var segmentRe = regexp.MustCompile(`^[A-Z0-9]+$`)
+
+// Segmen bebas di key role & nama format: boleh gabungan dengan "-"
+// (mis. REVENUE-MANIFEST, FAREBASE-TAXES)
+var nameRe = regexp.MustCompile(`^[A-Z0-9]+(-[A-Z0-9]+)*$`)
+
+// Key role selalu 5 segmen: RLE:<MODUL>:<REGION>:<AKSES>:<EDIT>
+var roleKeyRe = regexp.MustCompile(`^RLE(:[A-Z0-9]+(-[A-Z0-9]+)*){4}$`)
+
+// Endpoint permit = path route backend (boleh :param)
+var endpointRe = regexp.MustCompile(`^/icda/v1/[a-z0-9/_:-]+$`)
+
+// Panjang password baru (bcrypt maksimal 72 byte)
+const passwordMin, passwordMax = 8, 72
 
 // Hanya data yang tidak inactive yang dipakai untuk hak akses
 var notInactive = bson.M{"$ne": "inactive"}
@@ -133,6 +147,26 @@ func roleAccess(role mdlUsrconf.UserRoles) (permits, formats []string, menus []m
 // Buat token access & refresh untuk user, dipakai login dan refresh
 func issueTokens(c *gin.Context, user mdlUsrconf.UserAccounts) {
 
+	// Akun passive: token khusus ganti password, tanpa hak akses
+	if user.Status == mdlUsrconf.StatusPassive {
+		accessToken, err := utlUsrconf.GenerateJWTPassword(user, accessTokenTTL, handler.JWTaccess)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
+			return
+		}
+		refreshToken, err := utlUsrconf.GenerateJWTRefresh(user, refreshTokenTTL, handler.JWTrefresh)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membuat token"})
+			return
+		}
+		c.JSON(http.StatusOK, mdlUsrconf.UserToken{
+			AccessToken:  accessToken,
+			RefreshToken: refreshToken,
+			ExpiresIn:    int(accessTokenTTL.Seconds()),
+		})
+		return
+	}
+
 	// Get spesific database role
 	roles, err := GetRoles(bson.M{"key": user.Role}, nil, 1, 1)
 	if err != nil {
@@ -178,6 +212,7 @@ func issueTokens(c *gin.Context, user mdlUsrconf.UserAccounts) {
 
 // Login
 func Login(c *gin.Context) {
+	start := time.Now()
 	var input mdlUsrconf.UserLogin
 	if err := c.ShouldBindJSON(&input); err != nil || input.Username == "" || input.Password == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "input tidak valid"})
@@ -191,6 +226,7 @@ func Login(c *gin.Context) {
 		if errors.Is(errAccounts, handler.ErrNotFound) {
 			utlUsrconf.CompareHash(input.Password, string(dummyHash()))
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "username atau password salah"})
+			handler.LogLogin(c, "LOGIN_FAILED", input.Username, "", start)
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "server not available"})
@@ -201,10 +237,16 @@ func Login(c *gin.Context) {
 	user := accounts.Data[0]
 	if !utlUsrconf.CompareHash(input.Password, user.HashPassword) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "username atau password salah"})
+		handler.LogLogin(c, "LOGIN_FAILED", user.Username, user.Role, start)
 		return
 	}
 	upgradeHash(user.Username, user.HashPassword, input.Password)
 	issueTokens(c, user)
+	action := "LOGIN"
+	if c.Writer.Status() != http.StatusOK {
+		action = "LOGIN_FAILED" // mis. role tidak aktif
+	}
+	handler.LogLogin(c, action, user.Username, user.Role, start)
 }
 
 // Refresh
@@ -298,7 +340,10 @@ func searchOr(search string, fields ...string) bson.M {
 // Get users
 func Accounts(c *gin.Context) {
 	page, limit := pageLimit(c)
-	find := searchOr(c.Query("search"), "username", "email", "namefull", "role", "status")
+	find, ok := withIssue(c, "ACCOUNT", searchOr(c.Query("search"), "username", "email", "namefull", "role", "status"))
+	if !ok {
+		return
+	}
 	slcAccounts, err := GetAccounts(find, bson.D{{Key: "username", Value: 1}}, page, limit)
 	if err = notFoundOK(err); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "account not available"})
@@ -315,7 +360,10 @@ func Accounts(c *gin.Context) {
 // Get roles
 func Roles(c *gin.Context) {
 	page, limit := pageLimit(c)
-	find := searchOr(c.Query("search"), "key", "title", "description", "status")
+	find, ok := withIssue(c, "ROLE", searchOr(c.Query("search"), "key", "title", "description", "status"))
+	if !ok {
+		return
+	}
 	slcRoles, err := GetRoles(find, bson.D{{Key: "key", Value: 1}}, page, limit)
 	if err = notFoundOK(err); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "role not available"})
@@ -337,7 +385,10 @@ func KeyRoles(c *gin.Context) {
 // Get formats
 func Formats(c *gin.Context) {
 	page, limit := pageLimit(c)
-	find := searchOr(c.Query("search"), "key", "title", "menu", "sub", "module", "status")
+	find, ok := withIssue(c, "FORMAT", searchOr(c.Query("search"), "key", "title", "description", "menu", "sub", "module", "status"))
+	if !ok {
+		return
+	}
 	slcFormats, err := GetFormats(find, bson.D{{Key: "key", Value: 1}}, page, limit)
 	if err = notFoundOK(err); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "format not available"})
@@ -359,7 +410,10 @@ func KeyFormats(c *gin.Context) {
 // Get permits
 func Permits(c *gin.Context) {
 	page, limit := pageLimit(c)
-	find := searchOr(c.Query("search"), "key", "title", "menu", "sub", "module", "action", "endpoint", "status")
+	find, ok := withIssue(c, "PERMIT", searchOr(c.Query("search"), "key", "title", "description", "menu", "sub", "module", "action", "endpoint", "status"))
+	if !ok {
+		return
+	}
 	slcPermits, err := GetPermits(find, bson.D{{Key: "menu", Value: 1}, {Key: "sub", Value: 1}, {Key: "key", Value: 1}}, page, limit)
 	if err = notFoundOK(err); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "permit not available"})
@@ -431,11 +485,14 @@ func missingKeys(getKeys func(bson.M) ([]string, error), keys []string) ([]strin
 
 // Rapikan & validasi role. Return pesan error untuk client ("" = valid).
 func checkRole(role *mdlUsrconf.UserRoles) (string, error) {
-	role.Key = strings.TrimSpace(role.Key)
+	role.Key = strings.ToUpper(strings.TrimSpace(role.Key))
 	role.Title = strings.TrimSpace(role.Title)
 	role.Description = strings.TrimSpace(role.Description)
 	if role.Key == "" || role.Title == "" || len(role.Permits) == 0 || !statusValid(role.Status) {
 		return "key, title, dan permits wajib diisi", nil
+	}
+	if !roleKeyRe.MatchString(role.Key) {
+		return "key role harus 5 segmen: RLE:<MODUL>:<REGION>:<AKSES>:<EDIT>", nil
 	}
 	if role.Formats == nil {
 		role.Formats = []string{}
@@ -446,6 +503,10 @@ func checkRole(role *mdlUsrconf.UserRoles) (string, error) {
 	for _, f := range role.Filters {
 		if strings.TrimSpace(f.Field) == "" || !slices.Contains([]string{"in", "out"}, f.Operator) || len(f.Value) == 0 {
 			return "filter tidak valid (field, operator in/out, value wajib)", nil
+		}
+		// Filter baris khusus (infant, wchr, ...) ada di format, bukan role
+		if !handler.RoleFilterFields[f.Field] {
+			return "field filter role hanya boleh: region, airline_operating, departure, route_operating", nil
 		}
 	}
 	missing, err := missingKeys(GetKeyPermits, role.Permits)
@@ -470,12 +531,19 @@ func menuSubExists(menu, sub string) (bool, error) {
 	return exists(GetMenus, bson.M{"key": menu, "sub.key": sub})
 }
 
-// Rapikan & validasi permit, key dan endpoint dibentuk dari segmennya.
+// Endpoint permit: path route backend, wajib diisi
+func checkEndpoint(endpoint string) (string, bool) {
+	endpoint = strings.TrimSpace(endpoint)
+	return endpoint, endpointRe.MatchString(endpoint)
+}
+
+// Rapikan & validasi permit, key dibentuk dari segmennya.
 func checkPermit(permit *mdlUsrconf.UserPermits) (string, error) {
 	up := func(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
 	permit.Menu, permit.Sub, permit.Module, permit.Action, permit.Method =
 		up(permit.Menu), up(permit.Sub), up(permit.Module), up(permit.Action), up(permit.Method)
 	permit.Title = strings.TrimSpace(permit.Title)
+	permit.Description = strings.TrimSpace(permit.Description)
 	for _, seg := range []string{permit.Menu, permit.Sub, permit.Module, permit.Action} {
 		if !segmentRe.MatchString(seg) {
 			return "menu, sub, module, action wajib diisi (huruf besar/angka)", nil
@@ -484,6 +552,11 @@ func checkPermit(permit *mdlUsrconf.UserPermits) (string, error) {
 	if !slices.Contains(validMethod, permit.Method) || permit.Title == "" || !statusValid(permit.Status) {
 		return "method dan title wajib diisi", nil
 	}
+	endpoint, ok := checkEndpoint(permit.Endpoint)
+	if !ok {
+		return "endpoint wajib diisi, contoh /icda/v1/flight/revenue-insight", nil
+	}
+	permit.Endpoint = endpoint
 	ok, err := menuSubExists(permit.Menu, permit.Sub)
 	if err != nil {
 		return "", err
@@ -491,20 +564,16 @@ func checkPermit(permit *mdlUsrconf.UserPermits) (string, error) {
 	if !ok {
 		return "menu/sub tidak terdaftar", nil
 	}
-	permit.Key = strings.Join([]string{"PMT", permit.Menu, permit.Method, permit.Sub, permit.Module, permit.Action}, "_")
-	permit.Endpoint = strings.TrimSpace(permit.Endpoint)
-	if permit.Endpoint == "" {
-		permit.Endpoint = "/icda/v1/" + strings.ToLower(permit.Menu) + "/" +
-			strings.ToLower(permit.Sub+"-"+permit.Module+"-"+permit.Action)
-	}
+	permit.Key = mdlUsrconf.PermitKey(permit.Menu, permit.Sub, permit.Module, permit.Action)
 	return "", nil
 }
 
 // Rapikan & validasi format
 func checkFormat(format *mdlUsrconf.UserFormats) (string, error) {
 	up := func(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
-	format.Key = strings.TrimSpace(format.Key)
+	format.Key = up(format.Key)
 	format.Title = strings.TrimSpace(format.Title)
+	format.Description = strings.TrimSpace(format.Description)
 	format.Menu, format.Sub, format.Module = up(format.Menu), up(format.Sub), up(format.Module)
 	fields := []string{}
 	for _, f := range format.Fields {
@@ -516,6 +585,11 @@ func checkFormat(format *mdlUsrconf.UserFormats) (string, error) {
 	if format.Key == "" || format.Title == "" || len(format.Fields) == 0 ||
 		!segmentRe.MatchString(format.Module) || !statusValid(format.Status) {
 		return "key, title, menu, sub, module, dan fields wajib diisi", nil
+	}
+	// Key = FMT:<MENU>:<SUB>:<MODULE>:<NAMA>, segmen harus sama dengan field
+	prefix := "FMT:" + format.Menu + ":" + format.Sub + ":" + format.Module + ":"
+	if !strings.HasPrefix(format.Key, prefix) || !nameRe.MatchString(strings.TrimPrefix(format.Key, prefix)) {
+		return "key format harus " + prefix + "<NAMA>", nil
 	}
 	ok, err := menuSubExists(format.Menu, format.Sub)
 	if err != nil {
@@ -585,6 +659,7 @@ func Create(c *gin.Context) {
 		jsonInput.HashPassword = string(hashed)
 		jsonInput.Created = intTime
 		jsonInput.Updated = intTime
+		logWrite(c, jsonInput.Username, nil, jsonInput)
 		if err := handler.PushDB(jsonInput, "user_account", bson.M{"username": jsonInput.Username}); err != nil {
 			c.JSON(http.StatusInternalServerError, dbError)
 			return
@@ -621,6 +696,7 @@ func Create(c *gin.Context) {
 		}
 		jsonInput.Created = intTime
 		jsonInput.Updated = intTime
+		logWrite(c, jsonInput.Key, nil, jsonInput)
 		if err := handler.PushDB(jsonInput, "user_role", bson.M{"key": jsonInput.Key}); err != nil {
 			c.JSON(http.StatusInternalServerError, dbError)
 			return
@@ -657,6 +733,7 @@ func Create(c *gin.Context) {
 		}
 		jsonInput.Created = intTime
 		jsonInput.Updated = intTime
+		logWrite(c, jsonInput.Key, nil, jsonInput)
 		if err := handler.PushDB(jsonInput, "user_format", bson.M{"key": jsonInput.Key}); err != nil {
 			c.JSON(http.StatusInternalServerError, dbError)
 			return
@@ -693,6 +770,7 @@ func Create(c *gin.Context) {
 		}
 		jsonInput.Created = intTime
 		jsonInput.Updated = intTime
+		logWrite(c, jsonInput.Key, nil, jsonInput)
 		if err := handler.PushDB(jsonInput, "user_permit", bson.M{"key": jsonInput.Key}); err != nil {
 			c.JSON(http.StatusInternalServerError, dbError)
 			return
@@ -746,7 +824,8 @@ func Update(c *gin.Context) {
 			}
 		}
 
-		// hash password (kosong = tidak diubah)
+		// hash password (kosong = tidak diubah). Password direset admin =
+		// akun kembali passive: user wajib ganti password saat login.
 		if jsonInput.HashPassword != "" {
 			hashed, err := bcrypt.GenerateFromPassword([]byte(jsonInput.HashPassword), passwordCost)
 			if err != nil {
@@ -754,9 +833,13 @@ func Update(c *gin.Context) {
 				return
 			}
 			jsonInput.HashPassword = string(hashed)
+			if jsonInput.Status != mdlUsrconf.StatusInactive {
+				jsonInput.Status = mdlUsrconf.StatusPassive
+			}
 		}
 		jsonInput.Created = 0
 		jsonInput.Updated = intTime
+		logWrite(c, jsonInput.Username, oldDoc("user_account", bson.M{"username": jsonInput.Username}), jsonInput)
 		if !updateResult(c, handler.UpdateDB(jsonInput, "user_account", bson.M{"username": jsonInput.Username})) {
 			return
 		}
@@ -778,6 +861,7 @@ func Update(c *gin.Context) {
 		}
 		jsonInput.Created = 0
 		jsonInput.Updated = intTime
+		logWrite(c, jsonInput.Key, oldDoc("user_role", bson.M{"key": jsonInput.Key}), jsonInput)
 		if !updateResult(c, handler.UpdateDB(jsonInput, "user_role", bson.M{"key": jsonInput.Key})) {
 			return
 		}
@@ -799,24 +883,32 @@ func Update(c *gin.Context) {
 		}
 		jsonInput.Created = 0
 		jsonInput.Updated = intTime
+		logWrite(c, jsonInput.Key, oldDoc("user_format", bson.M{"key": jsonInput.Key}), jsonInput)
 		if !updateResult(c, handler.UpdateDB(jsonInput, "user_format", bson.M{"key": jsonInput.Key})) {
 			return
 		}
 
 	case "permit":
 		// Segmen permit membentuk key-nya, jadi yang bisa diubah hanya
-		// title, endpoint, dan status.
+		// title, description, endpoint, dan status.
 		var jsonInput mdlUsrconf.UserPermits
 		if err := c.ShouldBindJSON(&jsonInput); err != nil || jsonInput.Key == "" || !statusValid(jsonInput.Status) {
 			c.JSON(http.StatusBadRequest, invalid)
 			return
 		}
-		update := mdlUsrconf.UserPermits{
-			Title:    strings.TrimSpace(jsonInput.Title),
-			Endpoint: strings.TrimSpace(jsonInput.Endpoint),
-			Status:   jsonInput.Status,
-			Updated:  intTime,
+		endpoint, ok := checkEndpoint(jsonInput.Endpoint)
+		if !ok || strings.TrimSpace(jsonInput.Title) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "title dan endpoint wajib diisi, contoh endpoint /icda/v1/flight/revenue-insight"})
+			return
 		}
+		update := mdlUsrconf.UserPermits{
+			Title:       strings.TrimSpace(jsonInput.Title),
+			Description: strings.TrimSpace(jsonInput.Description),
+			Endpoint:    endpoint,
+			Status:      jsonInput.Status,
+			Updated:     intTime,
+		}
+		logWrite(c, jsonInput.Key, oldDoc("user_permit", bson.M{"key": jsonInput.Key}), update)
 		if !updateResult(c, handler.UpdateDB(update, "user_permit", bson.M{"key": jsonInput.Key})) {
 			return
 		}
@@ -843,4 +935,79 @@ func upgradeHash(username, hash, password string) {
 	if err := handler.UpdateDB(update, "user_account", bson.M{"username": username}); err != nil {
 		log.Printf("upgrade hash %s gagal: %v", username, err)
 	}
+}
+
+// ChangePassword: user mengganti password sendiri (POST /user/password).
+// Dipakai akun passive (wajib ganti password) dan akun active. Setelah
+// berhasil akun menjadi active dan token baru dikirim.
+func ChangePassword(c *gin.Context) {
+	claims, ok := handler.GetClaims(c)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "akses token ditolak"})
+		return
+	}
+	var input mdlUsrconf.UserPassword
+	if err := c.ShouldBindJSON(&input); err != nil || input.PasswordOld == "" || input.PasswordNew == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password lama dan baru wajib diisi"})
+		return
+	}
+	if len(input.PasswordNew) < passwordMin || len(input.PasswordNew) > passwordMax {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password baru 8 - 72 karakter"})
+		return
+	}
+	if input.PasswordNew == input.PasswordOld {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password baru harus berbeda dari password lama"})
+		return
+	}
+
+	// Akun harus masih active/passive dan password lama benar
+	findAccount := bson.M{"username": claims.Username,
+		"status": bson.M{"$in": []string{mdlUsrconf.StatusActive, mdlUsrconf.StatusPassive}}}
+	accounts, err := GetAccounts(findAccount, nil, 1, 1)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not available"})
+		return
+	}
+	user := accounts.Data[0]
+	handler.SetLogTarget(c, user.Username)
+	if !utlUsrconf.CompareHash(input.PasswordOld, user.HashPassword) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password lama salah"})
+		return
+	}
+
+	// Simpan password baru, akun menjadi active
+	hashed, err := bcrypt.GenerateFromPassword([]byte(input.PasswordNew), passwordCost)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "password tidak valid"})
+		return
+	}
+	update := bson.M{"password": string(hashed), "status": mdlUsrconf.StatusActive, "updated": nowInt()}
+	if !updateResult(c, handler.UpdateDB(update, "user_account", bson.M{"username": user.Username})) {
+		return
+	}
+	user.HashPassword = string(hashed)
+	user.Status = mdlUsrconf.StatusActive
+	issueTokens(c, user)
+}
+
+// oldDoc: dokumen sebelum diubah (untuk log perubahan). nil kalau tidak ada.
+func oldDoc(collection string, find bson.M) bson.M {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var doc bson.M
+	if err := handler.Client.Database(handler.MongoDBName).Collection(collection).FindOne(ctx, find).Decode(&doc); err != nil {
+		return nil
+	}
+	return doc
+}
+
+// logWrite: isi target & perubahan untuk user log. old nil = create.
+// Hash password tidak pernah dicatat, hanya keterangan bahwa diganti.
+func logWrite(c *gin.Context, target string, old bson.M, doc any) {
+	handler.SetLogTarget(c, target)
+	changes := handler.LogDiff(old, handler.ToBsonM(doc), "password")
+	if pw, _ := handler.ToBsonM(doc)["password"].(string); pw != "" {
+		changes = append(changes, mdlUsrconf.UserLogChange{Field: "password", New: "(changed)"})
+	}
+	handler.SetLogChanges(c, changes)
 }

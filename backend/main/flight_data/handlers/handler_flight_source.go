@@ -205,6 +205,7 @@ func flightOperated(find bson.M) mongo.Pipeline {
 		bson.D{{Key: "$addFields", Value: bson.M{
 			"primary_keys":      bson.A{"$primary_key"},
 			"marketing_numbers": bson.A{"$flight_number_marketing"},
+			"marketing":         bson.A{marketingItem},
 		}}},
 		bson.D{{Key: "$unionWith", Value: bson.M{
 			"coll":     flightCollection,
@@ -244,10 +245,12 @@ func operatedStages() mongo.Pipeline {
 		}},
 		"primary_keys":      bson.M{"$push": "$primary_key"},
 		"marketing_numbers": bson.M{"$addToSet": "$flight_number_marketing"},
+		"marketing":         bson.M{"$push": marketingItem},
 	}
 	sums := bson.M{
 		"primary_keys":      "$primary_keys",
 		"marketing_numbers": "$marketing_numbers",
+		"marketing":         "$marketing",
 	}
 	for _, f := range operatedSums {
 		group[f] = bson.M{"$sum": "$" + f}
@@ -361,4 +364,13 @@ func flightStages(find bson.M, sort bson.D) (base, shape mongo.Pipeline, pageFir
 		pipeline = append(pipeline, bson.D{{Key: "$sort", Value: sortLater}})
 	}
 	return base, pipeline, pageFirst
+}
+
+// marketingItem: satu flight marketing di balik penerbangan gabungan
+// (untuk panel detail flight): nomor, status, penumpang, revenue.
+var marketingItem = bson.M{
+	"number":     "$flight_number_marketing",
+	"status":     "$flight_status",
+	"passengers": "$total_passenger",
+	"revenue":    "$total_revenue",
 }

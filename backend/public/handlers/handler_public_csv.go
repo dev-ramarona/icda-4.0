@@ -85,7 +85,7 @@ func CSVRow(doc bson.M, cols []CSVColumn) []string {
 
 // Role demo/presentasi: boleh melihat semua dan menekan tombol download,
 // tapi file hanya berisi judul kolom + keterangan (data asli tidak dikirim).
-const TestingRole = "RLE:TESTING:ADMIN"
+const TestingRole = "RLE:TESTING:ALL:DOWNLOAD:NONE"
 
 const testingNote = "USER TESTING: tidak bisa download data asli"
 

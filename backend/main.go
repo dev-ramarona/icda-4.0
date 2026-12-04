@@ -21,64 +21,87 @@ func main() {
 	handlerPublic.GetAllenv()
 	handlerPublic.ConnectDB()
 	go handlerFlight.EnsureCargoIndexes() // koleksi baru, tidak menunda start server
+	go handlerPublic.EnsureLogIndexes()
+	go handlerFlight.EnsureManifestIndexes() // index kasus manifest di psglst_psgdtl
 	r := gin.Default()
 	vOne := r.Group("/icda/v1")
 	vOne.Use(handlerPublic.InternalOnly())
 
 	// User handler management (permit format icda_7)
 	const (
-		pmtAccountView = "PMT_USER_GET_ACCOUNT_DATA_VIEW"
-		pmtRoleView    = "PMT_USER_GET_ROLE_DATA_VIEW"
-		pmtFormatView  = "PMT_USER_GET_FORMAT_DATA_VIEW"
-		pmtPermitView  = "PMT_USER_GET_PERMIT_DATA_VIEW"
+		pmtAccountView = "PMT:USER:ACCOUNT:DATA:VIEW"
+		pmtRoleView    = "PMT:USER:ROLE:DATA:VIEW"
+		pmtFormatView  = "PMT:USER:FORMAT:DATA:VIEW"
+		pmtPermitView  = "PMT:USER:PERMIT:DATA:VIEW"
+		pmtLogView     = "PMT:USER:LOG:DATA:VIEW"
 	)
+	// Activity log (user_log): audit dipasang sebelum cek permit supaya
+	// akses yang ditolak ikut tercatat. Request pendukung (options, key,
+	// summary, info, refresh) tidak dicatat.
+	audit := handlerPublic.Audit
 	user := vOne.Group("/user")
 	user.POST("/login", utlUsrconf.RateLimitLogin(), handleUser.Login)
 	user.POST("/refresh", handleUser.Refresh)
 	user.Use(handlerPublic.JWTAuth())
 	{
 		user.GET("/info", handleUser.Info)
-		user.GET("/accounts", handlerPublic.RequirePermit(pmtAccountView), handleUser.Accounts)
-		user.GET("/roles", handlerPublic.RequirePermit(pmtRoleView), handleUser.Roles)
-		user.GET("/formats", handlerPublic.RequirePermit(pmtFormatView), handleUser.Formats)
-		user.GET("/permits", handlerPublic.RequirePermit(pmtPermitView), handleUser.Permits)
+		// Ganti password sendiri. Satu-satunya route untuk token akun passive
+		// (lihat handlerPublic.PasswordPath).
+		user.POST("/password", audit("PASSWORD", "USER", "ACCOUNT", "DATA"), utlUsrconf.RateLimitLogin(), handleUser.ChangePassword)
+		// Ringkasan kartu KPI: tiap bagian dicek permit view-nya di handler
+		user.GET("/summary", handlerPublic.RequireAnyPermit(pmtAccountView, pmtRoleView, pmtFormatView, pmtPermitView, pmtLogView), handleUser.Summary)
+		user.GET("/accounts", audit("VIEW", "USER", "ACCOUNT", "DATA"), handlerPublic.RequirePermit(pmtAccountView), handleUser.Accounts)
+		user.GET("/roles", audit("VIEW", "USER", "ROLE", "DATA"), handlerPublic.RequirePermit(pmtRoleView), handleUser.Roles)
+		user.GET("/formats", audit("VIEW", "USER", "FORMAT", "DATA"), handlerPublic.RequirePermit(pmtFormatView), handleUser.Formats)
+		user.GET("/permits", audit("VIEW", "USER", "PERMIT", "DATA"), handlerPublic.RequirePermit(pmtPermitView), handleUser.Permits)
+		user.GET("/logs", audit("VIEW", "USER", "LOG", "DATA"), handlerPublic.RequirePermit(pmtLogView), handleUser.Logs)
 		// Daftar key dipakai sebagai pilihan di form, jadi cukup punya akses
 		// lihat data tsb atau akses membuat/mengubah data yang memakainya.
 		user.GET("/keyroles", handlerPublic.RequireAnyPermit(pmtRoleView,
-			"PMT_USER_POST_ACCOUNT_DATA_CREATE", "PMT_USER_PATCH_ACCOUNT_DATA_UPDATE"), handleUser.KeyRoles)
+			"PMT:USER:ACCOUNT:DATA:CREATE", "PMT:USER:ACCOUNT:DATA:UPDATE"), handleUser.KeyRoles)
 		user.GET("/keyformats", handlerPublic.RequireAnyPermit(pmtFormatView,
-			"PMT_USER_POST_ROLE_DATA_CREATE", "PMT_USER_PATCH_ROLE_DATA_UPDATE"), handleUser.KeyFormats)
+			"PMT:USER:ROLE:DATA:CREATE", "PMT:USER:ROLE:DATA:UPDATE"), handleUser.KeyFormats)
 		user.GET("/keypermits", handlerPublic.RequireAnyPermit(pmtPermitView,
-			"PMT_USER_POST_ROLE_DATA_CREATE", "PMT_USER_PATCH_ROLE_DATA_UPDATE"), handleUser.KeyPermits)
+			"PMT:USER:ROLE:DATA:CREATE", "PMT:USER:ROLE:DATA:UPDATE"), handleUser.KeyPermits)
 		user.GET("/menus", handlerPublic.RequireAnyPermit(pmtPermitView, pmtFormatView), handleUser.Menus)
-		user.POST("/create/:db", handlerPublic.RequirePermitParam("PMT_USER_POST_%s_DATA_CREATE", "db"), handleUser.Create)
-		user.PATCH("/update/:db", handlerPublic.RequirePermitParam("PMT_USER_PATCH_%s_DATA_UPDATE", "db"), handleUser.Update)
-		user.GET("/download/:db", handlerPublic.RequirePermitParam("PMT_USER_GET_%s_DATA_DOWNLOAD", "db"), handleUser.Download)
+		user.POST("/create/:db", audit("CREATE", "USER", ":db", "DATA"), handlerPublic.RequirePermitParam("PMT:USER:%s:DATA:CREATE", "db"), handleUser.Create)
+		user.PATCH("/update/:db", audit("UPDATE", "USER", ":db", "DATA"), handlerPublic.RequirePermitParam("PMT:USER:%s:DATA:UPDATE", "db"), handleUser.Update)
+		user.GET("/download/:db", audit("DOWNLOAD", "USER", ":db", "DATA"), handlerPublic.RequirePermitParam("PMT:USER:%s:DATA:DOWNLOAD", "db"), handleUser.Download)
 	}
 
-	// User flight data (saat ini hanya sub REVENUE)
+	// Flight data: sub REVENUE (+ detail penumpang REVENUE/MANIFEST)
 	flight := vOne.Group("/flight")
 	flight.Use(handlerPublic.JWTAuth())
 	{
-		flight.GET("/initials", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW", "PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Initials)
-		flight.GET("/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_INSIGHT_VIEW"), handlerFlight.Insight)
-		// Flight list per flight number (kargo ikut kalau punya akses kargo)
-		flight.GET("/report", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Report)
-		flight.GET("/report/download", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_DOWNLOAD"), handlerFlight.ReportDownload)
-		flight.GET("/agregates", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_VIEW"), handlerFlight.Agregates)
-		flight.GET("/agregates/download", handlerPublic.RequirePermit("PMT_FLIGHT_GET_REVENUE_AGGREGATES_DOWNLOAD"), handlerFlight.AgregatesDownload)
+		// Revenue (spesifikasi docs/flight): filter options, insight 1 hari, aggregates
+		pmtRevInsight := "PMT:FLIGHT:REVENUE:INSIGHT:VIEW"
+		pmtRevAggregates := "PMT:FLIGHT:REVENUE:AGGREGATES:VIEW"
+		flight.GET("/revenue-options", handlerPublic.RequireAnyPermit(pmtRevInsight, pmtRevAggregates), handlerFlight.RevenueOptions)
+		flight.GET("/revenue-insight", audit("VIEW", "FLIGHT", "REVENUE", "INSIGHT"), handlerPublic.RequirePermit(pmtRevInsight), handlerFlight.RevenueInsight)
+		flight.GET("/revenue-aggregates", audit("VIEW", "FLIGHT", "REVENUE", "AGGREGATES"), handlerPublic.RequirePermit(pmtRevAggregates), handlerFlight.RevenueAggregates)
+		flight.GET("/revenue-aggregates/download", audit("DOWNLOAD", "FLIGHT", "REVENUE", "AGGREGATES"), handlerPublic.RequirePermit("PMT:FLIGHT:REVENUE:AGGREGATES:DOWNLOAD"), handlerFlight.RevenueAggregatesDownload)
 		// Detail penumpang: sub (REVENUE/MANIFEST) dicek lagi per format di handler
-		detailView := handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_DETAIL_VIEW", "PMT_FLIGHT_GET_MANIFEST_DETAIL_VIEW")
+		detailView := handlerPublic.RequireAnyPermit("PMT:FLIGHT:REVENUE:DETAIL:VIEW", "PMT:FLIGHT:MANIFEST:DETAIL:VIEW")
 		flight.GET("/detail-formats", detailView, handlerFlight.DetailFormats)
-		flight.GET("/details", detailView, handlerFlight.Details)
+		// Sub log (REVENUE/MANIFEST) diisi handler dari format yang dipakai
+		flight.GET("/details", audit("VIEW", "FLIGHT", "", "DETAIL"), detailView, handlerFlight.Details)
 		// Download: permit per sub format (REVENUE/MANIFEST) dicek lagi di handler
-		flight.GET("/details/download", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_REVENUE_DETAIL_DOWNLOAD", "PMT_FLIGHT_GET_MANIFEST_DETAIL_DOWNLOAD"), handlerFlight.DetailsDownload)
-
-		// Sub CARGO (koleksi cargo_crgsmr)
-		flight.GET("/cargo/initials", handlerPublic.RequireAnyPermit("PMT_FLIGHT_GET_CARGO_INSIGHT_VIEW", "PMT_FLIGHT_GET_CARGO_AGGREGATES_VIEW"), handlerFlight.CargoInitials)
-		flight.GET("/cargo/insight", handlerPublic.RequirePermit("PMT_FLIGHT_GET_CARGO_INSIGHT_VIEW"), handlerFlight.CargoInsight)
-		flight.GET("/cargo/agregates", handlerPublic.RequirePermit("PMT_FLIGHT_GET_CARGO_AGGREGATES_VIEW"), handlerFlight.CargoAgregates)
-		flight.GET("/cargo/agregates/download", handlerPublic.RequirePermit("PMT_FLIGHT_GET_CARGO_AGGREGATES_DOWNLOAD"), handlerFlight.CargoAgregatesDownload)
+		flight.GET("/details/download", audit("DOWNLOAD", "FLIGHT", "", "DETAIL"), handlerPublic.RequireAnyPermit("PMT:FLIGHT:REVENUE:DETAIL:DOWNLOAD", "PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD"), handlerFlight.DetailsDownload)
+		// Manifest: insight per kasus (docs/flight/07-manifest-cases.md). Tab
+		// ditentukan format manifest role; akses = boleh lihat detail manifest.
+		pmtManifestView := handlerPublic.RequirePermit("PMT:FLIGHT:MANIFEST:DETAIL:VIEW")
+		flight.GET("/manifest-options", pmtManifestView, handlerFlight.ManifestOptions)
+		flight.GET("/manifest-insight", audit("VIEW", "FLIGHT", "MANIFEST", "INSIGHT"), pmtManifestView, handlerFlight.ManifestInsight)
+		flight.GET("/manifest-cases/download", audit("DOWNLOAD", "FLIGHT", "MANIFEST", "INSIGHT"),
+			handlerPublic.RequirePermit("PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD"), handlerFlight.ManifestCasesDownload)
+		// Cargo (halaman sendiri, docs/flight/06-cargo.md). Kargo juga tetap
+		// tampil sebagai referensi di revenue insight & aggregates.
+		pmtCargoInsight := "PMT:FLIGHT:CARGO:INSIGHT:VIEW"
+		pmtCargoAggregates := "PMT:FLIGHT:CARGO:AGGREGATES:VIEW"
+		flight.GET("/cargo-options", handlerPublic.RequireAnyPermit(pmtCargoInsight, pmtCargoAggregates), handlerFlight.CargoOptions)
+		flight.GET("/cargo-insight", audit("VIEW", "FLIGHT", "CARGO", "INSIGHT"), handlerPublic.RequirePermit(pmtCargoInsight), handlerFlight.CargoInsight)
+		flight.GET("/cargo-aggregates", audit("VIEW", "FLIGHT", "CARGO", "AGGREGATES"), handlerPublic.RequirePermit(pmtCargoAggregates), handlerFlight.CargoAggregates)
+		flight.GET("/cargo-aggregates/download", audit("DOWNLOAD", "FLIGHT", "CARGO", "AGGREGATES"), handlerPublic.RequirePermit("PMT:FLIGHT:CARGO:AGGREGATES:DOWNLOAD"), handlerFlight.CargoAggregatesDownload)
 	}
 
 	// Master data (collection apndix_* lama). Sub dicek dari URL,
@@ -87,10 +110,10 @@ func main() {
 	master.Use(handlerPublic.JWTAuth())
 	{
 		master.GET("/tables", handlerMaster.Tables)
-		master.GET("/data/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_GET_%s_DATA_VIEW", "sub"), handlerMaster.Data)
-		master.POST("/create/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_POST_%s_DATA_CREATE", "sub"), handlerMaster.Create)
-		master.PATCH("/update/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_PATCH_%s_DATA_UPDATE", "sub"), handlerMaster.Update)
-		master.GET("/download/:sub", handlerPublic.RequirePermitParam("PMT_MASTER_GET_%s_DATA_DOWNLOAD", "sub"), handlerMaster.Download)
+		master.GET("/data/:sub", audit("VIEW", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:VIEW", "sub"), handlerMaster.Data)
+		master.POST("/create/:sub", audit("CREATE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:CREATE", "sub"), handlerMaster.Create)
+		master.PATCH("/update/:sub", audit("UPDATE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:UPDATE", "sub"), handlerMaster.Update)
+		master.GET("/download/:sub", audit("DOWNLOAD", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:DOWNLOAD", "sub"), handlerMaster.Download)
 	}
 
 	// Run server

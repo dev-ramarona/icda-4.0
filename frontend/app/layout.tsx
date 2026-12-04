@@ -3,7 +3,7 @@ import { geistMono, geistSans, poppins } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ICDA",
+  title: { default: "ICDA", template: "%s · ICDA" },
   description: "Internal Control Data Analyst dashboard",
 };
 

@@ -42,9 +42,11 @@ export default function AssetPagination({
 
   // Set waiting state
   const [temporary, temporarySet] = useState(0);
-  useEffect(() => {
+  const [syncedPage, syncedPageSet] = useState(currentPage);
+  if (currentPage !== syncedPage) {
+    syncedPageSet(currentPage);
     temporarySet(0);
-  }, [currentPage]);
+  }
 
   // Manage query
   const [handleQuery, waiting] = HandleQueryReplace();

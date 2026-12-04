@@ -1,26 +1,30 @@
-import AssetHeader from "@/assets/header";
-import { ListInfo } from "./handlers/user";
+import { redirect } from "next/navigation";
 import Access from "./ui/access/access";
-import { queryUserType } from "./models/model";
-import { getAccessToken, verifyAccessToken } from "@/lib/session";
-import FetchConfigure from "./ui/configure/fetch";
+import { userPage, UserPageCards } from "./ui/manage/server";
+import { USER_TABS } from "./ui/manage/tabs";
 
+// /private/user = overview: kartu pemilih halaman + "Your access".
+// Link lama ?config=<tab> dialihkan ke /private/user/<tab>.
 export default async function Page(props: {
-  searchParams: Promise<queryUserType>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }) {
-  const accessToken = await getAccessToken();
-  const verifyToken = await verifyAccessToken(accessToken);
-  const querys = await props.searchParams;
-  const userInfo = await ListInfo();
-
+  const q = await props.searchParams;
+  if (q.config && USER_TABS.some((t) => t.tab === q.config)) {
+    const keep = new URLSearchParams();
+    for (const k of ["search", "page", "limit", "issue"])
+      if (q[k]) keep.set(k, q[k]!);
+    redirect(`/private/user/${q.config}${keep.size ? `?${keep}` : ""}`);
+  }
+  const page = await userPage();
   return (
-    <main className="min-h-fit">
-      <AssetHeader
-        title="Users & access"
-        desc="Manage accounts, roles, data formats and permissions"
+    <>
+      <UserPageCards page={page} />
+      <Access
+        userInfo={page.info}
+        namefull={page.token.namefull}
+        superPermit={page.token.permitkey.includes("SUPER")}
+        superFormat={page.token.formatkey.includes("SUPER")}
       />
-      <FetchConfigure querys={querys} permitkey={verifyToken.permitkey} />
-      <Access userInfo={userInfo} />
-    </main>
+    </>
   );
 }

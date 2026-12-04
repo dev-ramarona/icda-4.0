@@ -52,22 +52,22 @@ var userExports = map[string]userExport{
 	},
 	"format": {
 		collection: "user_format",
-		search:     []string{"key", "title", "menu", "sub", "module", "status"},
+		search:     []string{"key", "title", "description", "menu", "sub", "module", "status"},
 		sort:       bson.D{{Key: "key", Value: 1}},
 		cols: append([]handler.CSVColumn{
-			userCol("key", "Key"), userCol("title", "Title"), userCol("menu", "Menu"),
-			userCol("sub", "Sub menu"), userCol("module", "Module"),
+			userCol("key", "Key"), userCol("title", "Title"), userCol("description", "Description"),
+			userCol("menu", "Menu"), userCol("sub", "Sub menu"), userCol("module", "Module"),
 			userCol("fields", "Fields"), userCol("filters", "Data filters"),
 		}, stampCols...),
 	},
 	"permit": {
 		collection: "user_permit",
-		search:     []string{"key", "title", "menu", "sub", "module", "action", "endpoint", "status"},
+		search:     []string{"key", "title", "description", "menu", "sub", "module", "action", "endpoint", "status"},
 		sort:       bson.D{{Key: "menu", Value: 1}, {Key: "sub", Value: 1}, {Key: "key", Value: 1}},
 		cols: append([]handler.CSVColumn{
-			userCol("key", "Key"), userCol("title", "Title"), userCol("menu", "Menu"),
-			userCol("method", "Method"), userCol("sub", "Sub menu"), userCol("module", "Module"),
-			userCol("action", "Action"), userCol("endpoint", "Endpoint"),
+			userCol("key", "Key"), userCol("title", "Title"), userCol("description", "Description"),
+			userCol("menu", "Menu"), userCol("sub", "Sub menu"), userCol("module", "Module"),
+			userCol("action", "Action"), userCol("method", "Method"), userCol("endpoint", "Endpoint"),
 		}, stampCols...),
 	},
 }
@@ -75,6 +75,10 @@ var userExports = map[string]userExport{
 // GET /user/download/:db?search=
 func Download(c *gin.Context) {
 	db := strings.ToLower(c.Param("db"))
+	if db == "log" {
+		logsDownload(c)
+		return
+	}
 	exp, ok := userExports[db]
 	if !ok {
 		c.JSON(http.StatusNotFound, gin.H{"error": "no database found"})

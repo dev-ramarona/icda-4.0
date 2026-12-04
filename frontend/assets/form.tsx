@@ -3,7 +3,7 @@ import { actionState } from "@/app/private/user/handlers/action";
 import { AnimatePresence, motion } from "motion/react";
 import { SetStateAction, useEffect, useRef } from "react";
 
-export default function AssetForm({
+export default function AssetForm<T>({
   className,
   children,
   actionData,
@@ -13,8 +13,8 @@ export default function AssetForm({
 }: {
   className?: string;
   children: React.ReactNode;
-  actionData?: any;
-  actionSet: React.Dispatch<React.SetStateAction<any | undefined>>;
+  actionData?: T;
+  actionSet: React.Dispatch<React.SetStateAction<T | undefined>>;
   responseSet: React.Dispatch<SetStateAction<actionState | undefined>>;
   actionForm: (payload: FormData) => void;
 }) {

@@ -47,13 +47,14 @@ export const GRADIENT = {
   highStart: "#005f78", // normal / profit bar
   highEnd: "#00b8db",
   lowStart: "#ef4444", // below cost / loss bar
-  lowEnd: "#ffd230",
+  lossEnd: "#fca5a5", // ujung gradasi batang rugi: tetap merah (bukan kuning)
+  lowEnd: "#ffd230", // ujung rendah gradasi load factor
   cost: "#ef4444", // cost dashed line
 };
 // CSS version for legend swatches
 export const GRADIENT_CSS = {
   high: `linear-gradient(180deg, ${GRADIENT.highStart} 50%, ${GRADIENT.highEnd})`,
-  low: `linear-gradient(180deg, ${GRADIENT.lowStart} 30%, ${GRADIENT.lowEnd})`,
+  low: `linear-gradient(180deg, ${GRADIENT.lowStart} 30%, ${GRADIENT.lossEnd})`,
   lf: `linear-gradient(90deg, ${GRADIENT.lowEnd}, ${GRADIENT.highEnd})`,
 };
 
@@ -225,18 +226,12 @@ const COLUMNS: Record<string, { label: string; kind: ColumnKind }> = {
   total_cost: { label: "Total cost", kind: "money" },
   total_revenue: { label: "Total revenue", kind: "money" },
 
-  // Cargo (per penerbangan per route segmen)
-  cargo_key: { label: "ID", kind: "text" },
-  arrival: { label: "Arrival", kind: "text" },
-  registration: { label: "Registration", kind: "text" },
-  total_awb: { label: "AWB", kind: "int" },
-  total_pieces: { label: "Pieces", kind: "int" },
-  total_gross_weight: { label: "Gross weight (kg)", kind: "decimal" },
-  total_chargeable_weight: { label: "Chargeable weight (kg)", kind: "decimal" },
-  revenue_perkg: { label: "Revenue / kg", kind: "money" },
-  cw: { label: "Chargeable weight (kg)", kind: "decimal" },
-  awb: { label: "AWB", kind: "int" },
-  yield: { label: "Revenue / kg", kind: "money" },
+  // Cargo (pelengkap insight: tidak punya cost, profit incl. cargo = profit + cargo)
+  cargo_rev: { label: "Cargo revenue", kind: "money" },
+  cargo_cw: { label: "Cargo weight (kg)", kind: "decimal" },
+  cargo_share: { label: "Cargo share", kind: "percent" },
+  total_rev: { label: "Revenue incl. cargo", kind: "money" },
+  profit_cargo: { label: "Profit incl. cargo", kind: "money" },
 
   // Insight (trend / top-bottom / time bucket). Suffix _daily/_monthly handled below
   dot: { label: "Date", kind: "text" },

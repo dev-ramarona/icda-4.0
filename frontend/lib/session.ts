@@ -58,6 +58,7 @@ export type payloadJWT = {
   permitkey: string[];
   menus: menuClaimType[];
   role: string;
+  mustchange?: boolean; // akun passive: wajib ganti password
   exp: number;
 };
 

@@ -6,13 +6,18 @@ export default async function FetchDetail({
   querys,
   verifyPermit,
   downloadSubs = [],
+  sub,
 }: {
   querys: queryFlightType;
   verifyPermit?: boolean;
   downloadSubs?: string[]; // sub format (REVENUE/MANIFEST) yang boleh di-download
+  sub?: "REVENUE" | "MANIFEST"; // halaman Revenue / Manifest: hanya format sub ini
 }) {
   if (verifyPermit) return null;
-  const options = await ListDetailFormats();
+  const all = await ListDetailFormats();
+  const options = sub
+    ? { ...all, formats: all.formats.filter((f) => f.sub === sub) }
+    : all;
   if (options.formats.length === 0) return null;
   const res = await ListDetails(querys, options);
   return (

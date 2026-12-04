@@ -52,7 +52,7 @@ export async function ActionAccount(
   }
 
   // Success
-  revalidatePath("/private/user");
+  revalidatePath("/private/user", "layout");
   return { success: `Success ${action} Account`, error: "" };
 }
 
@@ -75,7 +75,7 @@ async function submitUser(
     if (res.data.error) return { error: res.data.error };
     return { error: "Server not found" };
   }
-  revalidatePath("/private/user");
+  revalidatePath("/private/user", "layout");
   return { success: `Success ${action} ${label}`, error: "" };
 }
 
@@ -136,15 +136,23 @@ export async function ActionFormat(
   _prevState: { error?: string },
   formData: FormData,
 ): Promise<actionState> {
-  const key = String(formData.get("key") ?? "").trim();
   const title = String(formData.get("title") ?? "").trim();
+  const description = String(formData.get("description") ?? "").trim();
   const { menu, sub } = splitMenuSub(formData.get("menusub"));
   const moduleName = String(formData.get("module") ?? "")
+    .trim()
+    .toUpperCase();
+  // Key = FMT:<MENU>:<SUB>:<MODULE>:<NAMA>; saat create dibentuk dari nama
+  const name = String(formData.get("format_name") ?? "")
     .trim()
     .toUpperCase();
   const fields = formData.getAll("fields").map(String).filter(Boolean);
   const status = String(formData.get("status") ?? "");
   const action = String(formData.get("action") ?? "");
+  const key =
+    action == "create"
+      ? name && `FMT:${menu}:${sub}:${moduleName}:${name}`
+      : String(formData.get("key") ?? "").trim();
 
   // Logic gate
   if (
@@ -161,13 +169,22 @@ export async function ActionFormat(
   return submitUser(
     "format",
     action,
-    { key, title, menu, sub, module: moduleName, fields, status },
+    {
+      key,
+      title,
+      description,
+      menu,
+      sub,
+      module: moduleName,
+      fields,
+      status,
+    },
     "Format",
   );
 }
 
-// Create / Update permit. Key & endpoint default dibentuk backend dari
-// menu/method/sub/module/action; saat update hanya title, endpoint, status.
+// Create / Update permit. Key PMT:<MENU>:<SUB>:<MODULE>:<ACTION> dibentuk
+// backend; saat update hanya title, description, endpoint, status.
 export async function ActionPermit(
   _prevState: { error?: string },
   formData: FormData,
@@ -182,13 +199,14 @@ export async function ActionPermit(
     .trim()
     .toUpperCase();
   const method = String(formData.get("method") ?? "");
+  const description = String(formData.get("description") ?? "").trim();
   const endpoint = String(formData.get("endpoint") ?? "").trim();
   const status = String(formData.get("status") ?? "");
   const action = String(formData.get("action") ?? "");
 
   // Logic gate
   const errField = { error: "Semua field wajib di isi" };
-  if (!title || !status) return errField;
+  if (!title || !status || !endpoint) return errField;
   if (
     action == "create" &&
     (!menu || !sub || !moduleName || !actionName || !method)
@@ -202,6 +220,7 @@ export async function ActionPermit(
     {
       key,
       title,
+      description,
       menu,
       sub,
       module: moduleName,

@@ -64,7 +64,7 @@ func TestTestingCSV(t *testing.T) {
 	// User lain: tidak dicegat, belum ada yang ditulis
 	rec = httptest.NewRecorder()
 	c, _ = gin.CreateTestContext(rec)
-	c.Set("claims", &modelUser.UserJWT{Role: "RLE:REVENUE:ADMIN"})
+	c.Set("claims", &modelUser.UserJWT{Role: "RLE:REVENUE:ALL:DOWNLOAD:NONE"})
 	if testingCSV(c, "data", cols) || rec.Body.Len() != 0 {
 		t.Error("role biasa tidak boleh dicegat")
 	}

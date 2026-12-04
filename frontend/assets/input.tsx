@@ -73,9 +73,12 @@ export function AssetInput({
       queryReplace({ [key]: value });
     }
   };
-  useEffect(() => {
+  // Ikuti nilai dari URL/prop saat berubah (tanpa effect)
+  const [syncedVal, syncedValSet] = useState(queryVal);
+  if (queryVal !== syncedVal) {
+    syncedValSet(queryVal);
     tmpvalSet(queryVal ? queryVal : "");
-  }, [queryVal]);
+  }
   const funcActionEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (actionEnter && event.key === "Enter") {
       event.preventDefault();
@@ -164,8 +167,9 @@ export function AssetSelect({
 }) {
   const [index, indexSet] = useState<"z-0" | "z-10" | "z-20">("z-0");
   const [search, searchSet] = useState("");
-  const [tmpval, tmpvalSet] = useState<string[]>([]);
-  const [tmpselect, tmpselectSet] = useState(selectVal ? selectVal : []);
+  const [tmpval, tmpvalSet] = useState<string[]>(
+    queryVal ? (Array.isArray(queryVal) ? queryVal : [queryVal]) : [],
+  );
   const divRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const timeRef = useRef<NodeJS.Timeout | null>(null);
@@ -191,7 +195,6 @@ export function AssetSelect({
 
   // Skip if click outside
   useEffect(() => {
-    searchSet("");
     const mousecFnc = (event: MouseEvent) => {
       if (divRef.current && !divRef.current.contains(event.target as Node))
         clearIndex();
@@ -215,14 +218,14 @@ export function AssetSelect({
     if (index === "z-0") indexSet("z-20");
   };
 
-  // Check query val for update
-  useEffect(() => {
-    tmpvalSet([]);
-    if (queryVal) {
-      if (Array.isArray(queryVal)) tmpvalSet(queryVal);
-      else tmpvalSet([queryVal]);
-    }
-  }, [queryVal]);
+  // Ikuti nilai dari URL/prop saat berubah (tanpa effect)
+  const [syncedVal, syncedValSet] = useState(queryVal);
+  if (queryVal !== syncedVal) {
+    syncedValSet(queryVal);
+    tmpvalSet(
+      queryVal ? (Array.isArray(queryVal) ? queryVal : [queryVal]) : [],
+    );
+  }
 
   // Handle array
   const [queryReplace, _] = HandleQueryReplace();
@@ -256,15 +259,12 @@ export function AssetSelect({
     }
   };
 
-  // Check query val for update
-  useEffect(() => {
-    if (selectVal)
-      tmpselectSet(
-        search === ""
-          ? selectVal
-          : selectVal.filter((item) => item.toUpperCase().includes(search)),
-      );
-  }, [selectVal, search, tmpval]);
+  // Pilihan yang tampil = hasil cari (dihitung, bukan state)
+  const tmpselect = !selectVal
+    ? []
+    : search === ""
+      ? selectVal
+      : selectVal.filter((item) => item.toUpperCase().includes(search));
 
   return (
     <div

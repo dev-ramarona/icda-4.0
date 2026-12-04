@@ -1,93 +1,183 @@
+import { redirect } from "next/navigation";
 import AssetHeader from "@/assets/header";
+import { AssetLinkSegment } from "@/assets/segmented";
+import AssetLayoutGrid from "@/assets/layout";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
-import { queryFlightType } from "./models/model";
-import FetchAgregate from "./ui/agregate/fetch";
-import FetchInsight from "./ui/insight/fetch";
-import FetchDetail from "./ui/detail/fetch";
-import { ListInitial } from "./handlers/flight";
-import { LibFormatNumberToDate } from "@/lib/format";
 import { LibHasPermit, PermitCargo, PermitFlight } from "@/lib/permit";
-import FlightTabs from "./ui/tabs";
+import { queryFlightType } from "./models/model";
+import { RevenueQuery } from "./models/revenue";
+import FetchDetail from "./ui/detail/fetch";
+import {
+  activeDate,
+  aggregateParams,
+  GetRevenueAggregates,
+  GetRevenueInsight,
+  GetRevenueOptions,
+} from "./handlers/revenue";
+import { RevenueNav, Dim } from "./ui/revenue/nav";
+import FilterBar from "./ui/revenue/filterbar";
+import Insight from "./ui/revenue/insight";
+import Aggregates from "./ui/revenue/aggregates";
+import { ErrorBox } from "./ui/revenue/error";
+import { dateToIso } from "./ui/revenue/lib";
+import PageSwitch, { flightPages, pageHref } from "./ui/cargo/switch";
 
+export const metadata = { title: "Revenue · Flight data" };
+
+// Flight Data / Revenue (docs/flight): satu halaman, satu filter, dari
+// ringkas (Insight) ke rinci (Aggregates, panel flight, detail penumpang).
 export default async function Page(props: {
-  searchParams: Promise<queryFlightType>;
+  searchParams: Promise<RevenueQuery & queryFlightType>;
 }) {
-  const [initialData, accessToken, querys] = await Promise.all([
-    ListInitial(),
+  const [accessToken, query] = await Promise.all([
     getAccessToken(),
     props.searchParams,
   ]);
-  const verifyToken = await verifyAccessToken(accessToken);
-  const nowDate = initialData.dates[initialData.dates.length - 1];
-  querys.insight_dot =
-    querys.insight_dot || (nowDate ? LibFormatNumberToDate(nowDate) : "");
-  querys.trend_metric = querys.trend_metric ?? "rph";
-  querys.topbot_rank = querys.topbot_rank ?? "bottom";
-  querys.topbot_period = querys.topbot_period ?? "daily";
-  querys.topbot_value = querys.topbot_value ?? "score";
-  querys.tbucket_period = querys.tbucket_period ?? "daily";
-  querys.tbucket_value = querys.tbucket_value ?? "lf";
+  const token = await verifyAccessToken(accessToken);
+  const can = (...keys: string[]) => LibHasPermit(token.permitkey, ...keys);
+  const canInsight = can(PermitFlight.insight);
+  const canAggregates = can(PermitFlight.aggregates);
+  const canCargo = can(PermitCargo.insight, PermitCargo.aggregates);
+  // Detail di halaman ini hanya format revenue; manifest punya halaman sendiri
+  const canDetail = can(PermitFlight.revenueDetail);
+  const detailDownload = can(PermitFlight.revenueDetailDownload)
+    ? ["REVENUE"]
+    : [];
+  const pages = flightPages({
+    ticket: canInsight || canAggregates || canDetail,
+    manifest: can(PermitFlight.manifestDetail),
+    cargo: canCargo,
+  });
 
-  // true = tidak punya izin (komponen tidak dirender)
-  const noInsight = !LibHasPermit(verifyToken.permitkey, PermitFlight.insight);
-  const noAgregate = !LibHasPermit(
-    verifyToken.permitkey,
-    PermitFlight.aggregates,
+  const header = (
+    <AssetHeader
+      icon="plane"
+      crumbs={[{ label: "Flight data" }, { label: "Revenue" }]}
+      title="Flight revenue"
+      desc="Ticket results, costs and the routes that need a decision"
+      right={<PageSwitch active="ticket" pages={pages} query={query} />}
+    />
   );
-  const noDetail = !LibHasPermit(
-    verifyToken.permitkey,
-    PermitFlight.revenueDetail,
-    PermitFlight.manifestDetail,
-  );
+  // Tanpa akses revenue: langsung ke halaman yang boleh dibuka
+  if (!pages.includes("ticket")) {
+    if (pages.includes("manifest")) redirect("/private/flight/manifest");
+    if (pages.includes("cargo")) redirect("/private/flight/cargo");
+  }
+  if (!canInsight && !canAggregates && !canDetail) {
+    return (
+      <main className="min-h-fit">
+        {header}
+        <p className="flex h-40 items-center justify-center text-slate-500">
+          No access. Ask the admin for access to flight data.
+        </p>
+      </main>
+    );
+  }
 
-  // Download CSV per modul; detail dicek lagi per sub format (REVENUE/MANIFEST)
-  const can = (...keys: string[]) =>
-    LibHasPermit(verifyToken.permitkey, ...keys);
-  const detailDownload = [
-    can(PermitFlight.revenueDetailDownload) ? "REVENUE" : "",
-    can(PermitFlight.manifestDetailDownload) ? "MANIFEST" : "",
-  ].filter(Boolean);
+  const options =
+    canInsight || canAggregates ? await GetRevenueOptions() : null;
+  const opts = options?.data;
+  const date = opts && opts.max ? activeDate(query, opts) : null;
+  const [insight, aggregates] = await Promise.all([
+    canInsight && date ? GetRevenueInsight(query, date) : null,
+    canAggregates && date ? GetRevenueAggregates(query, date) : null,
+  ]);
+  const list = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
+  const modules = [
+    canInsight && date && ["insight", "Insight"],
+    canAggregates && date && ["aggregates", "Aggregates"],
+    canDetail && ["detail", "Detail"],
+  ].filter(Boolean) as [string, string][];
 
   return (
-    <main className="min-h-fit">
-      <AssetHeader
-        title="Flight performance"
-        desc="Profitability, load factor and route performance"
-      />
-      {can(PermitCargo.insight, PermitCargo.aggregates) && (
-        <FlightTabs active="passenger" />
-      )}
-      {noInsight && noAgregate && noDetail && (
-        <div className="p-10 text-center text-sm text-slate-500">
-          Anda belum punya akses ke data flight. Hubungi admin untuk meminta
-          akses.
-        </div>
-      )}
-      {!noInsight && initialData.dates.length === 0 && (
-        <div className="p-10 text-center text-sm text-slate-500">
-          Belum ada data flight yang bisa ditampilkan.
-        </div>
-      )}
-      {initialData.dates.length > 0 && (
-        <FetchInsight
-          querys={querys}
-          verifyPermit={noInsight}
-          initialData={initialData}
+    <main className="min-h-fit pb-10">
+      {header}
+      {modules.length > 1 && (
+        <AssetLinkSegment
+          ariaLabel="Sections"
+          items={modules.map(([id, label]) => ({
+            key: id,
+            label,
+            href: `#${id}`,
+          }))}
         />
       )}
-      <FetchAgregate
-        querys={querys}
-        initialData={initialData}
-        verifyPermit={noAgregate}
-        canDownload={can(PermitFlight.aggregatesDownload)}
-      />
-      <FetchDetail
-        querys={querys}
-        verifyPermit={noDetail}
-        downloadSubs={detailDownload}
-      />
-      {/* Belum selesai, disembunyikan dari management sampai siap:
-          <FetchInfo verifyPermit={noInsight} /> */}
+
+      {options?.error && (
+        <div className="p-3">
+          <ErrorBox message={options.error} />
+        </div>
+      )}
+      {opts && !opts.max && (
+        <div className="flex h-40 flex-col items-center justify-center text-slate-500">
+          <p className="font-semibold text-slate-600">No flight data yet</p>
+          <p className="text-sm">
+            There is no data matching your role&apos;s access.
+          </p>
+        </div>
+      )}
+
+      {opts && date && (
+        <RevenueNav>
+          <FilterBar
+            key={`${dateToIso(date)}|${query.al}|${query.rg}|${query.og}`}
+            options={opts}
+            date={dateToIso(date)}
+            airline={query.al}
+            region={query.rg}
+            origin={query.og}
+          />
+          <Dim>
+            {insight && (
+              <div id="insight" className="scroll-mt-24">
+                <AssetLayoutGrid label="Insight">
+                  {insight.error || !insight.data ? (
+                    <ErrorBox
+                      message={insight.error ?? "Insight not available"}
+                    />
+                  ) : insight.data.empty ? (
+                    <div className="flex h-40 items-center justify-center rounded-xl bg-slate-100 text-slate-500 ring ring-white">
+                      No flights match this filter.
+                    </div>
+                  ) : (
+                    <Insight
+                      data={insight.data}
+                      airline={list(query.al)}
+                      region={list(query.rg)}
+                      cargoHref={
+                        canCargo ? pageHref("cargo", query) : undefined
+                      }
+                    />
+                  )}
+                </AssetLayoutGrid>
+              </div>
+            )}
+            {aggregates && (
+              <div id="aggregates" className="scroll-mt-24">
+                <AssetLayoutGrid label="Aggregates">
+                  <Aggregates
+                    data={aggregates.data}
+                    error={aggregates.error}
+                    query={query}
+                    downloadParams={aggregateParams(query, date)}
+                    canDownload={can(PermitFlight.aggregatesDownload)}
+                  />
+                </AssetLayoutGrid>
+              </div>
+            )}
+          </Dim>
+        </RevenueNav>
+      )}
+
+      {canDetail && (
+        <section id="detail" className="scroll-mt-24">
+          <FetchDetail
+            querys={query as queryFlightType}
+            sub="REVENUE"
+            downloadSubs={detailDownload}
+          />
+        </section>
+      )}
     </main>
   );
 }

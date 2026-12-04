@@ -3,9 +3,10 @@ package handlerMaster
 // ============================================================
 // Master data: baca & tulis langsung ke collection apndix_* lama.
 // Permit per sub:
-//   PMT_MASTER_GET_<SUB>_DATA_VIEW
-//   PMT_MASTER_POST_<SUB>_DATA_CREATE
-//   PMT_MASTER_PATCH_<SUB>_DATA_UPDATE
+//   PMT:MASTER:<SUB>:DATA:VIEW
+//   PMT:MASTER:<SUB>:DATA:CREATE
+//   PMT:MASTER:<SUB>:DATA:UPDATE
+//   PMT:MASTER:<SUB>:DATA:DOWNLOAD
 // ============================================================
 
 import (
@@ -32,12 +33,10 @@ import (
 const maxLimit = 100
 
 // Permit key per sub
-func permitView(sub string) string   { return "PMT_MASTER_GET_" + sub + "_DATA_VIEW" }
-func permitCreate(sub string) string { return "PMT_MASTER_POST_" + sub + "_DATA_CREATE" }
-func permitUpdate(sub string) string { return "PMT_MASTER_PATCH_" + sub + "_DATA_UPDATE" }
-func permitDownload(sub string) string {
-	return "PMT_MASTER_GET_" + sub + "_DATA_DOWNLOAD"
-}
+func permitView(sub string) string     { return modelUser.PermitKey("MASTER", sub, "DATA", "VIEW") }
+func permitCreate(sub string) string   { return modelUser.PermitKey("MASTER", sub, "DATA", "CREATE") }
+func permitUpdate(sub string) string   { return modelUser.PermitKey("MASTER", sub, "DATA", "UPDATE") }
+func permitDownload(sub string) string { return modelUser.PermitKey("MASTER", sub, "DATA", "DOWNLOAD") }
 
 func hasPermit(keys []string, key string) bool {
 	return slices.Contains(keys, "SUPER") || slices.Contains(keys, key)
@@ -262,6 +261,9 @@ func Create(c *gin.Context) {
 		return
 	}
 
+	handlerPublic.SetLogTarget(c, str(doc["prmkey"]))
+	handlerPublic.SetLogChanges(c, handlerPublic.LogDiff(nil, doc, "hstory"))
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if _, err := collection(t).InsertOne(ctx, doc); err != nil {
@@ -353,6 +355,13 @@ func Update(c *gin.Context) {
 			return
 		}
 	}
+
+	target := str(old["prmkey"])
+	if target == "" {
+		target = id.Hex()
+	}
+	handlerPublic.SetLogTarget(c, target)
+	handlerPublic.SetLogChanges(c, handlerPublic.LogDiff(old, set, "hstory"))
 
 	if _, err := collection(t).UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": set}); err != nil {
 		log.Printf("update master %s gagal: %v", t.Sub, err)

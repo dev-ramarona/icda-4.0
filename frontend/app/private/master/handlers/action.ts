@@ -42,9 +42,10 @@ export async function ActionMaster(
     if (res.data.error) return { error: res.data.error };
     return { error: "Server not found" };
   }
-  revalidatePath("/private/master");
+  revalidatePath("/private/master", "layout");
   return {
-    success: action == "create" ? "Data berhasil dibuat" : "Data berhasil diubah",
+    success:
+      action == "create" ? "Data berhasil dibuat" : "Data berhasil diubah",
     error: "",
   };
 }

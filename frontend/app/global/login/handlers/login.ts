@@ -3,7 +3,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { backendFetch } from "@/lib/backend";
-import { setSessionCookies, TokenPair } from "@/lib/session";
+import {
+  setSessionCookies,
+  TokenPair,
+  verifyAccessToken,
+} from "@/lib/session";
 
 export type LoginState = {
   error?: string;
@@ -37,5 +41,7 @@ export async function HandlerLogin(
     return { error: res.data.error ?? "Username atau password salah" };
   }
   await setSessionCookies(res.data);
-  redirect("/private");
+  // Akun passive wajib ganti password dulu
+  const claims = await verifyAccessToken(res.data.access_token);
+  redirect(claims.mustchange ? "/private/password" : "/private");
 }

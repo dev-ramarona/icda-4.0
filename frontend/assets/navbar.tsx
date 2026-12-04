@@ -17,8 +17,8 @@ export default function AssetNavbar({
 }) {
   const divref = useRef<HTMLDivElement>(null);
   const path = usePathname();
-  // Segmen menu (/private/<menu>/...), supaya sub halaman seperti
-  // /private/flight/cargo tetap menandai menu Flight
+  // Segmen menu (/private/<menu>/...), supaya sub halaman tetap
+  // menandai menu induknya
   const pathParts = path.split("/").filter(Boolean);
   const lastPath = pathParts[1] ?? pathParts[0] ?? "";
 
@@ -139,12 +139,29 @@ export default function AssetNavbar({
               </AssetButton>
             </div>
             <div
-              className={`absolute top-0 h-full w-full ${usopen ? "opacity-100" : "pointer-events-none -translate-x-full opacity-0"} duration-300`}
-              onClick={() => ActionLogout()}
+              className={`absolute top-0 flex h-full w-full gap-1 ${usopen ? "opacity-100" : "pointer-events-none -translate-x-full opacity-0"} duration-300`}
             >
-              <AssetButton className="absolute h-full w-full" color="danger">
-                <span className="w-full text-center font-semibold">Logout</span>
-              </AssetButton>
+              <Link
+                className="relative h-full w-full"
+                href="/private/password"
+                onClick={() => usopenSet(false)}
+              >
+                <AssetButton className="absolute h-full w-full" color="dark">
+                  <span className="w-full text-center font-semibold">
+                    Password
+                  </span>
+                </AssetButton>
+              </Link>
+              <div
+                className="relative h-full w-full"
+                onClick={() => ActionLogout()}
+              >
+                <AssetButton className="absolute h-full w-full" color="danger">
+                  <span className="w-full text-center font-semibold">
+                    Logout
+                  </span>
+                </AssetButton>
+              </div>
             </div>
           </div>
           <AssetButton

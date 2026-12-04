@@ -10,12 +10,13 @@ const backendDomain = `http://${backendHost}:${process.env.BACKEND_PORT || "8083
 
 function targetPath(target: string): string | null {
   if (target === "flight-details") return "/icda/v1/flight/details/download";
-  if (target === "flight-agregates")
-    return "/icda/v1/flight/agregates/download";
-  if (target === "flight-report") return "/icda/v1/flight/report/download";
+  if (target === "flight-revenue")
+    return "/icda/v1/flight/revenue-aggregates/download";
+  if (target === "flight-manifest-cases")
+    return "/icda/v1/flight/manifest-cases/download";
   if (target === "flight-cargo")
-    return "/icda/v1/flight/cargo/agregates/download";
-  const user = /^user-(account|role|format|permit)$/.exec(target);
+    return "/icda/v1/flight/cargo-aggregates/download";
+  const user = /^user-(account|role|format|permit|log)$/.exec(target);
   if (user) return `/icda/v1/user/download/${user[1]}`;
   const master = /^master-([A-Z0-9]+)$/.exec(target);
   if (master) return `/icda/v1/master/download/${master[1]}`;
@@ -53,6 +54,11 @@ export async function GET(req: NextRequest) {
       headers: {
         "X-Internal-Api-Key": process.env.INTERNAL_API_KEY ?? "",
         Authorization: `Bearer ${token}`,
+        // IP asli user untuk activity log
+        "X-Forwarded-For":
+          req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+          req.headers.get("x-real-ip") ||
+          "",
       },
       cache: "no-store",
       signal: req.signal,
