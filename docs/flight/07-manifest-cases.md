@@ -8,8 +8,8 @@ Detail penumpang manifest juga ada di halaman ini. Halaman Revenue sekarang hany
 
 Aturan:
 - **Tanpa uang.** Harga EBT tidak diambil.
-- **Tanpa baseline.** Halaman ini fokus ke kasus dalam rentang tanggal: maksimal 31 hari, default 30 hari
-  (Overview dan Baggage default 7 hari karena datanya besar), berakhir di tanggal terakhir data detail.
+- **Tanpa baseline.** Halaman ini fokus ke kasus dalam rentang tanggal, berakhir di tanggal terakhir data detail:
+  default 30 hari (maks 31), Overview default 7 hari, **Baggage default 3 hari, maks 7 hari** (membaca semua penumpang flown).
 - Filter: rentang tanggal, airline, dan origin. Filter region dari role ikut berlaku.
 
 ## 1. Tab mengikuti format role
@@ -55,6 +55,16 @@ Saat backend start, index berikut dibuat di `psglst_psgdtl` (di belakang, sekali
 `{isitwc, datefl}`, `{isitir, datefl}`, `{isitnr, datefl}`, `{mnfest, datefl}`, `{codels, datefl}`.
 Ini hanya menambah index: struktur data dan web lama tidak berubah.
 Kasus jarang dibaca ke memori (batas 200.000 baris per permintaan). Kalau lebih, user diminta memperkecil rentang.
+Query memakai index kasus (hint); kalau index belum ada, query diulang tanpa hint.
+
+**Paper ticket:** `codels` berisi daftar kode yang digabung (`F|CM|TKT`, `M|WB|ET|ETI`), dan TKT bisa di posisi mana saja.
+Regex langsung membaca seluruh index: di 34 juta baris itu lewat 1 menit. Karena itu backend mengambil dulu
+nilai `codels` unik (DISTINCT_SCAN, hanya ribuan key), menyaring yang mengandung TKT di Go, lalu mencari dengan `$in`.
+Di data dummy (30 hari) waktunya turun dari 2,7 detik menjadi 151 ms.
+
+**Baggage:** dikelompokkan per PNR lalu semua hitungan (total, per hari, sebaran, kasus) dilakukan di Mongo dengan
+`$facet`, jadi yang dikirim ke backend hanya hasil ringkas, bukan ratusan ribu PNR.
+Data dummy, 7 hari (~126 ribu penumpang): 2,1 detik. Download menampilkan maksimal 20.000 kasus terbesar.
 
 ## 5. Menyusul
 Status pemeriksaan per kasus (Open / Follow up / Clear + catatan), update di layar, dan upload sekaligus.

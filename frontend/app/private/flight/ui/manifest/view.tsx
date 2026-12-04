@@ -101,6 +101,7 @@ export default function ManifestView({
 
       <Filters
         query={query}
+        maxDays={tabs.find((t) => t.key === query.tab)?.max_days ?? 31}
         firstDate={firstDate}
         lastDate={lastDate}
         onChange={(p) => replace(p)}
@@ -133,11 +134,13 @@ export default function ManifestView({
 
 function Filters({
   query,
+  maxDays,
   firstDate,
   lastDate,
   onChange,
 }: {
   query: Required<ManifestQuery>;
+  maxDays: number;
   firstDate: number;
   lastDate: number;
   onChange: (p: Record<string, string | null>) => void;
@@ -176,7 +179,7 @@ function Filters({
           onApply={(v) => onChange({ og: v || null })}
         />
         <p className="pb-1.5 text-xs text-slate-500">
-          Up to 31 days. Data available until{" "}
+          Up to {maxDays} days. Data available until{" "}
           {lastDate ? fmtDate(ymdToDate(lastDate)) : "-"}.
         </p>
       </div>

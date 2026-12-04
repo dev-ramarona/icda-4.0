@@ -8,7 +8,12 @@ export type ManifestQuery = {
   og?: string; // origin / departure (koma)
 };
 
-export type ManifestTab = { key: string; title: string; default_days: number };
+export type ManifestTab = {
+  key: string;
+  title: string;
+  default_days: number;
+  max_days: number; // Baggage 7 hari (data besar), lainnya 31
+};
 
 export type ManifestOptions = {
   tabs: ManifestTab[];

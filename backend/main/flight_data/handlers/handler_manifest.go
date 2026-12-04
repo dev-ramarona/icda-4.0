@@ -50,18 +50,21 @@ type mfTab struct {
 	Key         string   `json:"key"`
 	Title       string   `json:"title"`
 	DefaultDays int      `json:"default_days"`
+	MaxDays     int      `json:"max_days"`
 	Formats     []string `json:"-"`
 }
 
 var manifestTabs = []mfTab{
-	{Key: "OVERVIEW", Title: "Overview", DefaultDays: 7, Formats: []string{"ALL"}},
-	{Key: "INFANT", Title: "Infant", DefaultDays: 30, Formats: []string{"INFANT"}},
-	{Key: "PAPER", Title: "Paper ticket", DefaultDays: 30, Formats: []string{"PAPER"}},
-	{Key: "BAGGAGE", Title: "Baggage & EBT", DefaultDays: 7, Formats: []string{"BAGGAGE", "SURCHARGE"}},
-	{Key: "WCHR", Title: "Wheelchair", DefaultDays: 30, Formats: []string{"WCHR"}},
-	{Key: "IR", Title: "Irregularity", DefaultDays: 30, Formats: []string{"IR"}},
-	{Key: "CREW", Title: "Staff & non-rev", DefaultDays: 30, Formats: []string{"CREW"}},
-	{Key: "DATACHECK", Title: "Data check", DefaultDays: 30, Formats: []string{"ERROR"}},
+	// Baggage membaca semua penumpang flown (bukan kasus jarang): di server
+	// 34 juta baris, 7 hari sudah ~1,8 juta penumpang, jadi dibatasi 7 hari.
+	{Key: "OVERVIEW", Title: "Overview", DefaultDays: 7, MaxDays: manifestMaxDays, Formats: []string{"ALL"}},
+	{Key: "INFANT", Title: "Infant", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"INFANT"}},
+	{Key: "PAPER", Title: "Paper ticket", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"PAPER"}},
+	{Key: "BAGGAGE", Title: "Baggage & EBT", DefaultDays: 3, MaxDays: 7, Formats: []string{"BAGGAGE", "SURCHARGE"}},
+	{Key: "WCHR", Title: "Wheelchair", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"WCHR"}},
+	{Key: "IR", Title: "Irregularity", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"IR"}},
+	{Key: "CREW", Title: "Staff & non-rev", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"CREW"}},
+	{Key: "DATACHECK", Title: "Data check", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"ERROR"}},
 }
 
 // ------------------------------------------------------------
@@ -262,8 +265,8 @@ func manifestScope(c *gin.Context) (mfScope, bool) {
 	if endT.Before(startT) {
 		start, end, startT, endT = end, start, endT, startT
 	}
-	if endT.Sub(startT) > (manifestMaxDays-1)*24*time.Hour {
-		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("rentang tanggal maksimal %d hari", manifestMaxDays)})
+	if endT.Sub(startT) > time.Duration(s.tab.MaxDays-1)*24*time.Hour {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("%s: up to %d days, choose a shorter range", s.tab.Title, s.tab.MaxDays)})
 		return s, false
 	}
 	s.from, s.to, s.fromT, s.toT = start, end, startT, endT
@@ -524,7 +527,10 @@ func toInt32(v any) int32 {
 // ------------------------------------------------------------
 
 type mfSmall struct {
-	cond    bson.M
+	cond  bson.M
+	index string // index psgdtl untuk kasus ini (hint), lihat EnsureManifestIndexes
+	// Kondisi yang dibentuk saat query (Paper: daftar nilai codels ber-TKT)
+	dynamic func(ctx context.Context, table *mongo.Collection) (bson.M, error)
 	flown   bool
 	fields  []string
 	columns []mfColumn
@@ -582,7 +588,8 @@ func infantAge(dob string, flown time.Time) (int, bool) {
 
 var smallTabs = map[string]mfSmall{
 	"INFANT": {
-		cond: bson.M{"isitif": "INF"}, flown: true,
+		index: "isitif_1_datefl_1",
+		cond:  bson.M{"isitif": "INF"}, flown: true,
 		fields: []string{"tktnif", "statif", "clssif", "paxsif"},
 		columns: []mfColumn{
 			{Key: "infant", Label: "Infant", Kind: "text"},
@@ -645,7 +652,12 @@ var smallTabs = map[string]mfSmall{
 		},
 	},
 	"PAPER": {
-		cond: bson.M{"codels": bson.M{"$regex": "TKT"}}, flown: true,
+		index: "codels_1_datefl_1",
+		// codels = daftar kode digabung ("F|CM|TKT"), TKT bisa di mana saja.
+		// Regex langsung membaca seluruh index (34 juta baris = lewat 1 menit),
+		// jadi ambil dulu nilai codels unik (DISTINCT_SCAN, ribuan key), saring
+		// yang mengandung TKT, lalu cari dengan $in (index tepat sasaran).
+		dynamic: paperCond, flown: true,
 		fields: []string{"tktnvc", "statvc", "hmeloc", "agtdie", "codels"},
 		columns: []mfColumn{
 			{Key: "ticket", Label: "Ticket", Kind: "text"},
@@ -678,7 +690,8 @@ var smallTabs = map[string]mfSmall{
 		},
 	},
 	"WCHR": {
-		cond: bson.M{"isitwc": "WCHR"}, flown: true,
+		index: "isitwc_1_datefl_1",
+		cond:  bson.M{"isitwc": "WCHR"}, flown: true,
 		fields: []string{"clssfl", "seatpx"},
 		columns: []mfColumn{
 			{Key: "class", Label: "Class", Kind: "text"},
@@ -710,7 +723,8 @@ var smallTabs = map[string]mfSmall{
 		},
 	},
 	"IR": {
-		cond: bson.M{"isitir": "IR"}, flown: true,
+		index: "isitir_1_datefl_1",
+		cond:  bson.M{"isitir": "IR"}, flown: true,
 		fields: []string{"codeir", "airlir", "flnbir", "dateir"},
 		columns: []mfColumn{
 			{Key: "ir_code", Label: "IR code", Kind: "text"},
@@ -741,7 +755,8 @@ var smallTabs = map[string]mfSmall{
 		},
 	},
 	"CREW": {
-		cond: bson.M{"isitnr": bson.M{"$in": bson.A{"STAFF", "NONREV"}}}, flown: true,
+		index: "isitnr_1_datefl_1",
+		cond:  bson.M{"isitnr": bson.M{"$in": bson.A{"STAFF", "NONREV"}}}, flown: true,
 		fields: []string{"isitnr", "clssfl", "seatpx"},
 		columns: []mfColumn{
 			{Key: "type", Label: "Type", Kind: "text"},
@@ -771,7 +786,8 @@ var smallTabs = map[string]mfSmall{
 		},
 	},
 	"DATACHECK": {
-		cond: bson.M{"mnfest": "NOT CLEAR"}, flown: false,
+		index: "mnfest_1_datefl_1",
+		cond:  bson.M{"mnfest": "NOT CLEAR"}, flown: false,
 		fields: []string{"tktnvc", "noterr", "noteup"},
 		columns: []mfColumn{
 			{Key: "ticket", Label: "Ticket", Kind: "text"},
@@ -822,6 +838,46 @@ var smallExtra = map[string]map[string]func(r bson.M) []string{
 	}},
 }
 
+var paperRe = regexp.MustCompile("TKT")
+
+func paperCond(ctx context.Context, table *mongo.Collection) (bson.M, error) {
+	var values []string
+	if err := table.Distinct(ctx, "codels", bson.M{}).Decode(&values); err != nil {
+		return nil, err
+	}
+	in := bson.A{}
+	for _, v := range values {
+		if paperRe.MatchString(v) {
+			in = append(in, v)
+		}
+	}
+	return bson.M{"codels": bson.M{"$in": in}}, nil
+}
+
+// findCases: baca baris kasus memakai index kasus (hint). Kalau index belum
+// ada (mis. masih dibangun), query diulang tanpa hint.
+func findCases(ctx context.Context, table *mongo.Collection, match, project bson.M, index string) ([]bson.M, error) {
+	run := func(hint bool) ([]bson.M, error) {
+		opts := options.Find().SetProjection(project).SetLimit(manifestMaxRows + 1)
+		if hint && index != "" {
+			opts.SetHint(index)
+		}
+		cursor, err := table.Find(ctx, match, opts)
+		if err != nil {
+			return nil, err
+		}
+		var rows []bson.M
+		err = cursor.All(ctx, &rows)
+		return rows, err
+	}
+	rows, err := run(true)
+	if err != nil && index != "" && strings.Contains(strings.ToLower(err.Error()), "hint") {
+		log.Printf("index %s belum ada, query tanpa hint: %v", index, err)
+		rows, err = run(false)
+	}
+	return rows, err
+}
+
 func manifestSmall(s mfScope, res *mfResult, limit int) error {
 	def, ok := smallTabs[s.tab.Key]
 	if !ok {
@@ -834,21 +890,32 @@ func manifestSmall(s mfScope, res *mfResult, limit int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), aggregateTimeout)
 	defer cancel()
 	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection(detailCollection)
-	cursor, err := table.Find(ctx, s.detailMatch(def.cond, def.flown),
-		options.Find().SetProjection(project).SetLimit(manifestMaxRows+1))
+
+	// Penyebut (psgsmr) dihitung bersamaan dengan baca kasus (psgdtl)
+	var pax float64
+	paxErr := make(chan error, 1)
+	go func() {
+		var err error
+		pax, _, err = s.basePax()
+		paxErr <- err
+	}()
+
+	cond := def.cond
+	if def.dynamic != nil {
+		var err error
+		if cond, err = def.dynamic(ctx, table); err != nil {
+			return err
+		}
+	}
+	rows, err := findCases(ctx, table, s.detailMatch(cond, def.flown), project, def.index)
 	if err != nil {
 		return err
 	}
-	var rows []bson.M
-	if err = cursor.All(ctx, &rows); err != nil {
+	if err := <-paxErr; err != nil {
 		return err
 	}
 	if len(rows) > manifestMaxRows {
 		return mfUserError{fmt.Sprintf("more than %d rows in this range, choose fewer days", manifestMaxRows)}
-	}
-	pax, _, err := s.basePax()
-	if err != nil {
-		return err
 	}
 
 	st := &smallStats{
@@ -968,7 +1035,9 @@ func caseNote(c mfCases, limit int) string {
 }
 
 // ------------------------------------------------------------
-// Bagasi & EBT: per PNR per flight (total bagasi lama = per PNR)
+// Bagasi & EBT: per PNR per flight (total bagasi lama = per PNR).
+// Semua hitungan di Mongo ($facet), yang dikirim ke backend hanya hasil
+// ringkas: di server, 7 hari bisa ratusan ribu PNR.
 // ------------------------------------------------------------
 
 type bagPnr struct {
@@ -987,106 +1056,189 @@ type bagPnr struct {
 	Free   float64 `bson:"free"`
 	Paid   float64 `bson:"paid"`
 	Ebt    float64 `bson:"ebt"`
-	EbtKg  float64 `bson:"ebt_kg"`
 	Unpaid float64 `bson:"unpaid"` // kg di atas jatah gratis + bayar
 }
 
+type bagGroup struct {
+	Key     any     `bson:"_id"`
+	Value   float64 `bson:"value"`
+	Flagged float64 `bson:"flagged"`
+	Flights float64 `bson:"flights"`
+}
+
+type bagTotals struct {
+	Pnrs     float64 `bson:"pnrs"`
+	Pax      float64 `bson:"pax"`
+	Bags     float64 `bson:"bags"`
+	Weight   float64 `bson:"weight"`
+	Free     float64 `bson:"free"`
+	Paid     float64 `bson:"paid"`
+	Over     float64 `bson:"over"`
+	UnpaidN  float64 `bson:"unpaid_n"`
+	UnpaidKg float64 `bson:"unpaid_kg"`
+	Ebt      float64 `bson:"ebt"`
+	EbtKg    float64 `bson:"ebt_kg"`
+}
+
+type bagFacet struct {
+	Totals      []bagTotals `bson:"totals"`
+	Days        []bagGroup  `bson:"days"`
+	Departure   []bagGroup  `bson:"departure"`
+	Route       []bagGroup  `bson:"route"`
+	Airline     []bagGroup  `bson:"airline"`
+	UnpaidRoute []bagGroup  `bson:"unpaid_route"`
+	Cases       []bagPnr    `bson:"cases"`
+}
+
+// Batas baris kasus di dalam $facet (dokumen hasil maks 16 MB)
+const bagCaseMax = 20000
+
 func manifestBaggage(s mfScope, res *mfResult, limit int) error {
 	isBG := bson.M{"$eq": bson.A{"$gpcdae", "BG"}}
-	pnrs := mongo.Pipeline{
+	str := func(f string) bson.M { return bson.M{"$toString": bson.M{"$ifNull": bson.A{f, ""}}} }
+	cond := func(c any, then, otherwise any) bson.M { return bson.M{"$cond": bson.A{c, then, otherwise}} }
+	hasBag := bson.M{"$gt": bson.A{"$weight", 0}}
+	unpaid := bson.M{"$gt": bson.A{"$unpaid", 0}}
+	// Sebaran: total per kunci, jumlah flight unik, dan yang perlu dicek
+	group := func(key any, value, flagged any) mongo.Pipeline {
+		return mongo.Pipeline{
+			{{Key: "$group", Value: bson.M{"_id": key, "value": bson.M{"$sum": value},
+				"flagged": bson.M{"$sum": flagged}, "fl": bson.M{"$addToSet": "$fkey"}}}},
+			{{Key: "$project", Value: bson.M{"value": 1, "flagged": 1, "flights": bson.M{"$size": "$fl"}}}},
+			{{Key: "$sort", Value: bson.D{{Key: "value", Value: -1}, {Key: "_id", Value: 1}}}},
+			{{Key: "$limit", Value: manifestTopItems}},
+		}
+	}
+	withBags := func(p mongo.Pipeline) mongo.Pipeline {
+		return append(mongo.Pipeline{{{Key: "$match", Value: bson.M{"weight": bson.M{"$gt": 0}}}}}, p...)
+	}
+	caseLimit := bagCaseMax
+	if limit > 0 {
+		caseLimit = limit
+	}
+	pipeline := mongo.Pipeline{
 		{{Key: "$match", Value: s.detailMatch(nil, true)}},
 		{{Key: "$group", Value: bson.M{
 			"_id":    bson.M{"d": "$datefl", "a": "$airlfl", "n": "$flnbfl", "o": "$depart", "p": "$pnrcde"},
 			"route":  bson.M{"$first": "$routfl"},
-			"lead":   bson.M{"$first": bson.M{"$concat": bson.A{bson.M{"$ifNull": bson.A{"$nmelst", ""}}, ", ", bson.M{"$ifNull": bson.A{"$nmefst", ""}}}}},
+			"lead":   bson.M{"$first": bson.M{"$concat": bson.A{str("$nmelst"), ", ", str("$nmefst")}}},
 			"pax":    bson.M{"$sum": 1},
 			"bags":   bson.M{"$max": num("qtotbt")},
 			"weight": bson.M{"$max": num("wtotbt")},
 			"free":   bson.M{"$max": num("ftotbt")},
 			"paid":   bson.M{"$max": num("ptotbt")},
-			"ebt":    bson.M{"$sum": bson.M{"$cond": bson.A{isBG, 1, 0}}},
-			"ebt_kg": bson.M{"$sum": bson.M{"$cond": bson.A{isBG, num("wgbgae"), 0}}},
+			"ebt":    bson.M{"$sum": cond(isBG, 1, 0)},
+			"ebt_kg": bson.M{"$sum": cond(isBG, num("wgbgae"), 0)},
 		}}},
-		{{Key: "$addFields", Value: bson.M{"unpaid": bson.M{"$max": bson.A{0,
-			bson.M{"$subtract": bson.A{"$weight", bson.M{"$add": bson.A{"$free", "$paid"}}}}}}}}},
-	}
-	var all []bagPnr
-	if err := reportAggregate(detailCollection, pnrs, &all); err != nil {
-		return err
-	}
-	pax, _, err := s.basePax()
-	if err != nil {
-		return err
+		{{Key: "$addFields", Value: bson.M{
+			"unpaid": bson.M{"$max": bson.A{0, bson.M{"$subtract": bson.A{"$weight", bson.M{"$add": bson.A{"$free", "$paid"}}}}}},
+			"fkey":   bson.M{"$concat": bson.A{str("$_id.d"), str("$_id.a"), str("$_id.n"), str("$_id.o")}},
+		}}},
+		{{Key: "$facet", Value: bson.M{
+			"totals": mongo.Pipeline{{{Key: "$group", Value: bson.M{
+				"_id":       nil,
+				"pnrs":      bson.M{"$sum": cond(hasBag, 1, 0)},
+				"pax":       bson.M{"$sum": cond(hasBag, "$pax", 0)},
+				"bags":      bson.M{"$sum": cond(hasBag, "$bags", 0)},
+				"weight":    bson.M{"$sum": "$weight"},
+				"free":      bson.M{"$sum": cond(hasBag, "$free", 0)},
+				"paid":      bson.M{"$sum": cond(hasBag, "$paid", 0)},
+				"over":      bson.M{"$sum": cond(bson.M{"$and": bson.A{hasBag, bson.M{"$gt": bson.A{"$weight", "$free"}}}}, 1, 0)},
+				"unpaid_n":  bson.M{"$sum": cond(unpaid, 1, 0)},
+				"unpaid_kg": bson.M{"$sum": "$unpaid"},
+				"ebt":       bson.M{"$sum": "$ebt"},
+				"ebt_kg":    bson.M{"$sum": "$ebt_kg"},
+			}}}},
+			"days": withBags(mongo.Pipeline{{{Key: "$group", Value: bson.M{"_id": "$_id.d",
+				"value": bson.M{"$sum": "$weight"}, "flagged": bson.M{"$sum": cond(unpaid, 1, 0)}}}}}),
+			"departure": withBags(group("$_id.o", "$weight", "$unpaid")),
+			"route":     withBags(group("$route", "$weight", "$unpaid")),
+			"airline":   withBags(group("$_id.a", "$weight", "$unpaid")),
+			"unpaid_route": append(mongo.Pipeline{{{Key: "$match", Value: bson.M{"unpaid": bson.M{"$gt": 0}}}}},
+				group("$route", "$unpaid", "$unpaid")...),
+			"cases": mongo.Pipeline{
+				{{Key: "$match", Value: bson.M{"unpaid": bson.M{"$gt": 0}}}},
+				{{Key: "$sort", Value: bson.D{{Key: "unpaid", Value: -1}}}},
+				{{Key: "$limit", Value: caseLimit}},
+				{{Key: "$project", Value: bson.M{"fkey": 0, "ebt_kg": 0}}},
+			},
+		}}},
 	}
 
-	var withBags, bags, weight, free, paid, over, unpaidN, unpaidKg, ebt, ebtKg, paxBags float64
-	perDay, perDayFlag := map[int32]float64{}, map[int32]float64{}
-	dep, airl, route, unpaidRoute := newTally(), newTally(), newTally(), newTally()
-	cases := []bagPnr{}
-	for _, p := range all {
-		ebt += p.Ebt
-		ebtKg += p.EbtKg
-		if p.Weight <= 0 {
-			continue
-		}
-		fkey := fmt.Sprint(p.ID.Date, p.ID.Airline, p.ID.Number, p.ID.Dep)
-		withBags++
-		paxBags += p.Pax
-		bags += p.Bags
-		weight += p.Weight
-		free += p.Free
-		paid += p.Paid
-		if p.Weight > p.Free {
-			over++
-		}
-		flagged := p.Unpaid > 0
-		perDay[p.ID.Date] += p.Weight
-		dep.add(p.ID.Dep, p.Weight, flagged, fkey)
-		airl.add(p.ID.Airline, p.Weight, flagged, fkey)
-		route.add(p.Route, p.Weight, flagged, fkey)
-		if flagged {
-			unpaidN++
-			unpaidKg += p.Unpaid
-			perDayFlag[p.ID.Date]++
-			unpaidRoute.add(p.Route, p.Unpaid, true, fkey)
-			cases = append(cases, p)
-		}
+	var facet []bagFacet
+	paxErr := make(chan error, 1)
+	var pax float64
+	go func() {
+		var err error
+		pax, _, err = s.basePax()
+		paxErr <- err
+	}()
+	if err := reportAggregate(detailCollection, pipeline, &facet); err != nil {
+		return err
 	}
+	if err := <-paxErr; err != nil {
+		return err
+	}
+	f, t := bagFacet{}, bagTotals{}
+	if len(facet) > 0 {
+		f = facet[0]
+	}
+	if len(f.Totals) > 0 {
+		t = f.Totals[0]
+	}
+
 	used := 0.0
-	if free > 0 {
-		used = weight / free * 100
+	if t.Free > 0 {
+		used = t.Weight / t.Free * 100
 	}
 	res.Kpis = []mfKpi{
-		{Key: "pnrs", Label: "PNRs with checked baggage", Value: withBags, Unit: "count",
-			Hint: fmt.Sprintf("%.0f passengers in these PNRs", paxBags)},
-		{Key: "bags", Label: "Bags", Value: bags, Unit: "count"},
-		{Key: "weight", Label: "Baggage weight", Value: weight, Unit: "kg"},
-		{Key: "perpax", Label: "Kg per 100 passengers", Value: per100(weight, pax), Unit: "rate"},
+		{Key: "pnrs", Label: "PNRs with checked baggage", Value: t.Pnrs, Unit: "count",
+			Hint: fmt.Sprintf("%.0f passengers in these PNRs", t.Pax)},
+		{Key: "bags", Label: "Bags", Value: t.Bags, Unit: "count"},
+		{Key: "weight", Label: "Baggage weight", Value: t.Weight, Unit: "kg"},
+		{Key: "perpax", Label: "Kg per 100 passengers", Value: per100(t.Weight, pax), Unit: "rate"},
 		{Key: "used", Label: "Free allowance used", Value: used, Unit: "percent",
 			Hint: "Baggage weight ÷ free allowance of the same PNRs"},
-		{Key: "over", Label: "PNRs over free allowance", Value: over, Unit: "count"},
-		{Key: "ebt", Label: "EBT bought (baggage EMD)", Value: ebt, Unit: "count",
-			Hint: fmt.Sprintf("%.0f kg bought. Price not shown", ebtKg)},
-		{Key: "unpaid", Label: "Over allowance, not paid", Value: unpaidN, Unit: "count", Flag: true,
-			Hint: fmt.Sprintf("%.0f kg above free allowance + paid baggage", unpaidKg)},
-	}
-	res.Trend = mfTrend{Label: "Baggage weight (kg)", FlagLabel: "PNRs not paid"}
-	for _, d := range s.days() {
-		res.Trend.Points = append(res.Trend.Points, mfPoint{Date: d, Value: perDay[d], Flagged: perDayFlag[d]})
-	}
-	flights := func(t *tally) func(string) string {
-		return func(k string) string { return plural(float64(len(t.sub[k])), "flight", "flights") }
-	}
-	res.Breakdowns = []mfBreak{
-		{Key: "unpaid_route", Title: "Unpaid excess by route", Unit: "kg", Items: unpaidRoute.items(flights(unpaidRoute))},
-		{Key: "departure", Title: "Weight by departure", Unit: "kg", Items: dep.items(flights(dep))},
-		{Key: "route", Title: "Weight by route", Unit: "kg", Items: route.items(flights(route))},
-		{Key: "airline", Title: "Weight by airline", Unit: "kg", Items: airl.items(flights(airl))},
+		{Key: "over", Label: "PNRs over free allowance", Value: t.Over, Unit: "count"},
+		{Key: "ebt", Label: "EBT bought (baggage EMD)", Value: t.Ebt, Unit: "count",
+			Hint: fmt.Sprintf("%.0f kg bought. Price not shown", t.EbtKg)},
+		{Key: "unpaid", Label: "Over allowance, not paid", Value: t.UnpaidN, Unit: "count", Flag: true,
+			Hint: fmt.Sprintf("%.0f kg above free allowance + paid baggage", t.UnpaidKg)},
 	}
 
-	sort.Slice(cases, func(i, j int) bool { return cases[i].Unpaid > cases[j].Unpaid })
+	res.Trend = mfTrend{Label: "Baggage weight (kg)", FlagLabel: "PNRs not paid"}
+	byDay := map[int32]bagGroup{}
+	for _, d := range f.Days {
+		byDay[toInt32(d.Key)] = d
+	}
+	for _, d := range s.days() {
+		res.Trend.Points = append(res.Trend.Points, mfPoint{Date: d, Value: byDay[d].Value, Flagged: byDay[d].Flagged})
+	}
+
+	items := func(rows []bagGroup) []mfItem {
+		out := make([]mfItem, 0, len(rows))
+		for _, r := range rows {
+			key := fmt.Sprint(r.Key)
+			if key == "" || key == "<nil>" {
+				key = "-"
+			}
+			detail := plural(r.Flights, "flight", "flights")
+			if r.Flagged > 0 {
+				detail += fmt.Sprintf(" · %.0f kg not paid", r.Flagged)
+			}
+			out = append(out, mfItem{Key: key, Label: key, Value: r.Value, Detail: detail, Flag: r.Flagged > 0})
+		}
+		return out
+	}
+	res.Breakdowns = []mfBreak{
+		{Key: "unpaid_route", Title: "Unpaid excess by route", Unit: "kg", Items: items(f.UnpaidRoute)},
+		{Key: "departure", Title: "Weight by departure", Unit: "kg", Items: items(f.Departure)},
+		{Key: "route", Title: "Weight by route", Unit: "kg", Items: items(f.Route)},
+		{Key: "airline", Title: "Weight by airline", Unit: "kg", Items: items(f.Airline)},
+	}
+
 	res.Cases = mfCases{
-		Title: "PNRs over allowance, not paid", Total: len(cases), Flagged: len(cases),
+		Title: "PNRs over allowance, not paid", Total: int(t.UnpaidN), Flagged: int(t.UnpaidN),
 		FlagNote: "Over free allowance + paid baggage",
 		Columns: []mfColumn{
 			{Key: "date", Label: "Date", Kind: "date"},
@@ -1103,10 +1255,7 @@ func manifestBaggage(s mfScope, res *mfResult, limit int) error {
 			{Key: "ebt", Label: "EBT", Kind: "number"},
 		},
 	}
-	for i, p := range cases {
-		if limit > 0 && i >= limit {
-			break
-		}
+	for _, p := range f.Cases {
 		res.Cases.Rows = append(res.Cases.Rows, map[string]any{
 			"date": p.ID.Date, "flight": p.ID.Airline + "-" + p.ID.Number, "route": p.Route,
 			"pnr": p.ID.Pnr, "passenger": strings.TrimSuffix(p.Lead, ", "), "pax": p.Pax,
@@ -1115,6 +1264,9 @@ func manifestBaggage(s mfScope, res *mfResult, limit int) error {
 		})
 	}
 	res.Cases.Note = caseNote(res.Cases, limit)
+	if limit == 0 && res.Cases.Total > bagCaseMax {
+		res.Cases.Note += fmt.Sprintf(". Download holds the %d largest, choose fewer days for all", bagCaseMax)
+	}
 	return nil
 }
 
