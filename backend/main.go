@@ -3,10 +3,15 @@ package main
 import (
 	handlerFlight "backend/main/flight_data/handlers"
 	handlerMaster "backend/main/master/handlers"
+	handlerProcess "backend/main/process/handlers"
+	fncMnfsmr "backend/main/process/mnfsmr/function"
 	handleUser "backend/main/user/handlers"
 	utlUsrconf "backend/main/user/utils"
 	handlerPublic "backend/public/handlers"
+	"flag"
 	"fmt"
+	"log"
+	"os"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -20,9 +25,17 @@ func main() {
 	}
 	handlerPublic.GetAllenv()
 	handlerPublic.ConnectDB()
+
+	// Mode perintah: backend.exe mnfsmr -from YYMMDD -to YYMMDD
+	// = bangun summary manifest (backfill), lalu keluar tanpa start server.
+	if len(os.Args) > 1 && os.Args[1] == "mnfsmr" {
+		runMnfsmr(os.Args[2:])
+		return
+	}
 	go handlerFlight.EnsureCargoIndexes() // koleksi baru, tidak menunda start server
 	go handlerPublic.EnsureLogIndexes()
 	go handlerFlight.EnsureManifestIndexes() // index kasus manifest di psglst_psgdtl
+	handlerProcess.Setup()
 	r := gin.Default()
 	vOne := r.Group("/icda/v1")
 	vOne.Use(handlerPublic.InternalOnly())
@@ -92,8 +105,24 @@ func main() {
 		pmtManifestView := handlerPublic.RequirePermit("PMT:FLIGHT:MANIFEST:DETAIL:VIEW")
 		flight.GET("/manifest-options", pmtManifestView, handlerFlight.ManifestOptions)
 		flight.GET("/manifest-insight", audit("VIEW", "FLIGHT", "MANIFEST", "INSIGHT"), pmtManifestView, handlerFlight.ManifestInsight)
+		// Penumpang satu flight untuk kasus tab (klik baris daftar kasus)
+		flight.GET("/manifest-flight", audit("VIEW", "FLIGHT", "MANIFEST", "DETAIL"), pmtManifestView, handlerFlight.ManifestFlight)
 		flight.GET("/manifest-cases/download", audit("DOWNLOAD", "FLIGHT", "MANIFEST", "INSIGHT"),
 			handlerPublic.RequirePermit("PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD"), handlerFlight.ManifestCasesDownload)
+		// Pemeriksaan kasus per kupon (tab Surcharge, kasus Suspect,
+		// docs/flight/09-manifest-check.md). REVIEW = admin manifest, SUBMIT =
+		// staff station. Akses per station dicek di handler.
+		pmtCheckReview := handlerPublic.RequirePermit(handlerFlight.PmtCheckReview)
+		pmtCheckAny := handlerPublic.RequireAnyPermit(handlerFlight.PmtCheckReview, handlerFlight.PmtCheckSubmit)
+		flight.GET("/manifest-check/cases", audit("VIEW", "FLIGHT", "MANIFEST", "CHECK"), pmtCheckAny, handlerFlight.ManifestCheckCases)
+		flight.GET("/manifest-check/case", pmtCheckAny, handlerFlight.ManifestCheckCase)
+		flight.GET("/manifest-check/file/:id", audit("DOWNLOAD", "FLIGHT", "MANIFEST", "CHECK"), pmtCheckAny, handlerFlight.ManifestCheckFile)
+		flight.POST("/manifest-check/submit", audit("UPDATE", "FLIGHT", "MANIFEST", "CHECK"),
+			handlerPublic.RequirePermit(handlerFlight.PmtCheckSubmit), handlerFlight.ManifestCheckSubmit)
+		flight.POST("/manifest-check/file-delete", audit("DELETE", "FLIGHT", "MANIFEST", "CHECK"), pmtCheckAny, handlerFlight.ManifestCheckFileDelete)
+		flight.POST("/manifest-check", audit("UPDATE", "FLIGHT", "MANIFEST", "CHECK"), pmtCheckReview, handlerFlight.ManifestCheckSave)
+		flight.GET("/manifest-check/template", audit("DOWNLOAD", "FLIGHT", "MANIFEST", "CHECK"), pmtCheckReview, handlerFlight.ManifestCheckTemplate)
+		flight.POST("/manifest-check/upload", audit("UPDATE", "FLIGHT", "MANIFEST", "CHECK"), pmtCheckReview, handlerFlight.ManifestCheckUpload)
 		// Cargo (halaman sendiri, docs/flight/06-cargo.md). Kargo juga tetap
 		// tampil sebagai referensi di revenue insight & aggregates.
 		pmtCargoInsight := "PMT:FLIGHT:CARGO:INSIGHT:VIEW"
@@ -116,6 +145,43 @@ func main() {
 		master.GET("/download/:sub", audit("DOWNLOAD", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:DOWNLOAD", "sub"), handlerMaster.Download)
 	}
 
+	// Proses batch (port dari web lama). Saat ini psglst saja.
+	process := vOne.Group("/process")
+	process.Use(handlerPublic.JWTAuth())
+	{
+		pmtPsglstView := "PMT:PROCESS:PSGLST:DATA:VIEW"
+		pmtPsglstRun := "PMT:PROCESS:PSGLST:DATA:CREATE"
+		process.GET("/psglst/config", handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstConfig)
+		process.GET("/psglst/status", handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstStatus)
+		process.GET("/psglst/errlog", audit("VIEW", "PROCESS", "PSGLST", "DATA"), handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstErrlog)
+		process.GET("/psglst/actlog", handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstActlog)
+		process.POST("/psglst/run", audit("CREATE", "PROCESS", "PSGLST", "DATA"), handlerPublic.RequirePermit(pmtPsglstRun), handlerProcess.PsglstRun)
+		// Summary manifest (mnfest_mnfsmr): status & rebuild manual
+		process.GET("/mnfsmr/status", handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.MnfsmrStatus)
+		process.POST("/mnfsmr/run", audit("CREATE", "PROCESS", "MNFSMR", "DATA"), handlerPublic.RequirePermit(pmtPsglstRun), handlerProcess.MnfsmrRun)
+	}
+
 	// Run server
 	r.Run("0.0.0.0:" + handlerPublic.PortActive)
+}
+
+// runMnfsmr: backfill summary manifest dari command line
+func runMnfsmr(args []string) {
+	fs := flag.NewFlagSet("mnfsmr", flag.ExitOnError)
+	from := fs.Int("from", 0, "tanggal awal YYMMDD, mis. 250101")
+	to := fs.Int("to", 0, "tanggal akhir YYMMDD (default = from)")
+	fs.Parse(args)
+	if *from == 0 {
+		fmt.Println("pakai: backend mnfsmr -from YYMMDD [-to YYMMDD]")
+		os.Exit(2)
+	}
+	if *to == 0 {
+		*to = *from
+	}
+	// Index prmkey wajib ada sebelum upsert (tanpa index = scan per flight)
+	fncMnfsmr.EnsureIndexes()
+	if err := fncMnfsmr.Backfill(int32(*from), int32(*to), "CLI"); err != nil {
+		log.Fatalf("mnfsmr gagal: %v", err)
+	}
+	log.Printf("mnfsmr selesai")
 }

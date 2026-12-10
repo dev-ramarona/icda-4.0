@@ -12,6 +12,8 @@ function targetPath(target: string): string | null {
   if (target === "flight-details") return "/icda/v1/flight/details/download";
   if (target === "flight-revenue")
     return "/icda/v1/flight/revenue-aggregates/download";
+  if (target === "flight-manifest-check")
+    return "/icda/v1/flight/manifest-check/template";
   if (target === "flight-manifest-cases")
     return "/icda/v1/flight/manifest-cases/download";
   if (target === "flight-cargo")
@@ -43,6 +45,17 @@ export async function GET(req: NextRequest) {
   const path = targetPath(params.get("target") ?? "");
   if (!path) return failed(404, "Data download tidak dikenal.");
   params.delete("target");
+  // Template pemeriksaan manifest: kolom FILES berisi link ke web ini
+  if (path === "/icda/v1/flight/manifest-check/template") {
+    const host =
+      req.headers.get("x-forwarded-host")?.split(",")[0].trim() ||
+      req.headers.get("host") ||
+      "";
+    const proto =
+      req.headers.get("x-forwarded-proto")?.split(",")[0].trim() ||
+      req.nextUrl.protocol.replace(":", "");
+    if (host) params.set("link_base", `${proto}://${host}`);
+  }
 
   const token = await getAccessToken();
   if (!token) return failed(401, "Sesi berakhir, silakan login ulang.");

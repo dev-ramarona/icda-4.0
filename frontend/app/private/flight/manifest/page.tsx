@@ -109,6 +109,8 @@ export default async function Page(props: {
           firstDate={opts.first_date}
           lastDate={opts.last_date}
           canDownload={can(PermitFlight.manifestDetailDownload)}
+          canReview={can(PermitFlight.manifestCheckReview)}
+          canSubmit={can(PermitFlight.manifestCheckSubmit)}
         />
       )}
       <section id="detail" className="scroll-mt-24">

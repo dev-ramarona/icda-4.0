@@ -1,0 +1,194 @@
+// Package handlerProcess = endpoint proses batch: psglst dan rebuild
+// summary manifest (mnfest_mnfsmr).
+//
+// Permit:
+//
+//	PMT:PROCESS:PSGLST:DATA:VIEW    lihat status, error log, riwayat
+//	PMT:PROCESS:PSGLST:DATA:CREATE  jalankan proses (termasuk retry/ignore)
+//	                                dan rebuild summary manifest
+package handlerProcess
+
+import (
+	fncApndix "backend/main/process/apndix/function"
+	fncMnfsmr "backend/main/process/mnfsmr/function"
+	mdlMnfsmr "backend/main/process/mnfsmr/model"
+	fncPsglst "backend/main/process/psglst/function"
+	mdlPsglst "backend/main/process/psglst/model"
+	handlerPublic "backend/public/handlers"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+// Setup dipanggil sekali dari main.go setelah koneksi DB siap
+func Setup() {
+	fncApndix.Setup(handlerPublic.Client, handlerPublic.MongoDBName)
+	go fncMnfsmr.EnsureIndexes() // koleksi baru, tidak menunda start server
+}
+
+// PsglstConfig: batas yang dipakai form (airline yang diizinkan, session)
+func PsglstConfig(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"airlines":   fncApndix.Airlns,
+		"maxsession": fncApndix.Mxsssn,
+		"maxdays":    fncApndix.Mxdays,
+		"ready":      fncApndix.SabreReady(),
+	})
+}
+
+// PsglstStatus: status proses yang berjalan / terakhir
+func PsglstStatus(c *gin.Context) {
+	c.JSON(http.StatusOK, fncPsglst.Status())
+}
+
+// PsglstRun: mulai proses di background. 202 + jobid, 409 kalau masih
+// berjalan, 400 kalau input salah.
+func PsglstRun(c *gin.Context) {
+	var p fncPsglst.RunParams
+	if err := c.ShouldBindJSON(&p); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "body tidak valid"})
+		return
+	}
+	if claims, ok := handlerPublic.GetClaims(c); ok {
+		p.Updtby = claims.Username
+	}
+	jobid, err := fncPsglst.Start(p)
+	switch {
+	case errors.Is(err, fncPsglst.ErrBusy):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "status": fncPsglst.Status()})
+		return
+	case errors.Is(err, fncPsglst.ErrInput):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	case err != nil:
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+		return
+	}
+	handlerPublic.SetLogTarget(c, jobid)
+	c.JSON(http.StatusAccepted, gin.H{"jobid": jobid, "status": fncPsglst.Status()})
+}
+
+// PsglstErrlog: error log psglst. Query: datefl (YYMMDD, opsional),
+// erstat (default Pending), erdvsn (MNFEST/SLSRPT), airlfl.
+func PsglstErrlog(c *gin.Context) {
+	filter := bson.M{"erstat": "Pending"}
+	if v := c.Query("erstat"); v != "" && v != "ALL" {
+		filter["erstat"] = v
+	} else if v == "ALL" {
+		delete(filter, "erstat")
+	}
+	if v, err := strconv.Atoi(c.Query("datefl")); err == nil && v > 0 {
+		filter["datefl"] = int32(v)
+	}
+	if v := c.Query("erdvsn"); v != "" {
+		filter["erdvsn"] = v
+	}
+	if v := c.Query("airlfl"); v != "" {
+		filter["airlfl"] = v
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	col := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection("psglst_logerr")
+	cur, err := col.Find(ctx, filter, options.Find().
+		SetSort(bson.D{{Key: "datefl", Value: -1}, {Key: "timeup", Value: -1}}).
+		SetLimit(1000))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca error log"})
+		return
+	}
+	rows := []mdlPsglst.MdlPsglstErrlogDtbase{}
+	if err := cur.All(ctx, &rows); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca error log"})
+		return
+	}
+	total, _ := col.CountDocuments(ctx, filter)
+	c.JSON(http.StatusOK, gin.H{"data": rows, "total": total})
+}
+
+// PsglstActlog: riwayat proses per tanggal terbang (psglst_logact)
+func PsglstActlog(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	col := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection("psglst_logact")
+	cur, err := col.Find(ctx, bson.M{}, options.Find().
+		SetSort(bson.D{{Key: "datefl", Value: -1}}).SetLimit(31))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca riwayat"})
+		return
+	}
+	rows := []mdlPsglst.MdlPsglstActlogDtbase{}
+	if err := cur.All(ctx, &rows); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca riwayat"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": rows, "total": len(rows)})
+}
+
+// MnfsmrStatus: status rebuild summary manifest + tanggal yang sudah
+// dibangun (terbaru dulu, maks 62)
+func MnfsmrStatus(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	col := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection(fncMnfsmr.LogCollection)
+	cur, err := col.Find(ctx, bson.M{}, options.Find().
+		SetSort(bson.D{{Key: "datefl", Value: -1}}).SetLimit(62))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca log summary"})
+		return
+	}
+	rows := []mdlMnfsmr.MdlMnfsmrLogdte{}
+	if err := cur.All(ctx, &rows); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca log summary"})
+		return
+	}
+	total, _ := col.CountDocuments(ctx, bson.M{})
+	var oldest mdlMnfsmr.MdlMnfsmrLogdte
+	_ = col.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{Key: "datefl", Value: 1}})).Decode(&oldest)
+	c.JSON(http.StatusOK, gin.H{"status": fncMnfsmr.Status(), "logs": rows, "totday": total, "oldest": oldest.Datefl})
+}
+
+// MnfsmrRun: rebuild summary manifest untuk rentang tanggal (YYMMDD).
+// Body {"all": true} = semua tanggal (psgdtl pertama s/d kemarin).
+// 202 = mulai, 409 = masih berjalan, 400 = input salah.
+func MnfsmrRun(c *gin.Context) {
+	var body struct {
+		Datefr int32 `json:"datefr"`
+		Dateto int32 `json:"dateto"`
+		All    bool  `json:"all"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "body tidak valid"})
+		return
+	}
+	by := ""
+	if claims, ok := handlerPublic.GetClaims(c); ok {
+		by = claims.Username
+	}
+	var err error
+	if body.All {
+		body.Datefr, body.Dateto, err = fncMnfsmr.AllDates()
+	}
+	if err == nil {
+		err = fncMnfsmr.Start(body.Datefr, body.Dateto, by)
+	}
+	switch {
+	case errors.Is(err, fncMnfsmr.ErrBusy):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "status": fncMnfsmr.Status()})
+		return
+	case errors.Is(err, fncMnfsmr.ErrInput):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	case err != nil:
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+		return
+	}
+	handlerPublic.SetLogTarget(c, fmt.Sprintf("%06d-%06d", body.Datefr, body.Dateto))
+	c.JSON(http.StatusAccepted, gin.H{"status": fncMnfsmr.Status()})
+}

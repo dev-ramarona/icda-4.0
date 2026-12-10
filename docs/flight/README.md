@@ -12,7 +12,9 @@ Semua aturan di sini adalah perilaku yang benar-benar berjalan di 7.1, bukan usu
 | [04-manifest.md](04-manifest.md) | Isi Insight Manifest (untuk operasional) |
 | [05-ai-knowledge.md](05-ai-knowledge.md) | Kamus metrik, aturan membaca insight, guardrail, dan contoh jawaban untuk AI |
 | [06-cargo.md](06-cargo.md) | Halaman Cargo: uang & berat kargo, terpisah dari uang tiket |
-| [07-manifest-cases.md](07-manifest-cases.md) | Halaman Manifest: insight per kasus (infant, paper, bagasi & EBT, WCHR, IR, crew, data check) sesuai format role |
+| [07-manifest-cases.md](07-manifest-cases.md) | Halaman Manifest: insight per kasus sesuai format role (ticket, infant, paper, bagasi & EBT, surcharge, seat assignment, WCHR, IR, crew, Jeddah, booked vs flown, data check) |
+| [08-manifest-summary.md](08-manifest-summary.md) | Summary per flight `mnfest_mnfsmr` yang dibaca insight Manifest: field, kapan dibangun, rebuild & backfill |
+| [09-manifest-check.md](09-manifest-check.md) | Pemeriksaan kupon Suspect (Surcharge): admin isi kolom sheet, station kirim settlement + bukti (GridFS), status NC / P / C, CSV |
 
 ## Ringkasan dalam 10 baris
 

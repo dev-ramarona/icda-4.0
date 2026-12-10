@@ -29,6 +29,32 @@ async function requestIp(): Promise<string | undefined> {
   }
 }
 
+// Kirim file (multipart/form-data). Content-Type diisi fetch (boundary).
+export async function backendUpload<anyParam>(
+  path: string,
+  form: FormData,
+  accessToken?: string,
+): Promise<{ ok: boolean; status: number; data: anyParam }> {
+  const clientIp = await requestIp();
+  try {
+    const res = await fetch(`${backendDomain}${path}`, {
+      method: "POST",
+      headers: {
+        "X-Internal-Api-Key": InternalApiKey ?? "",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(clientIp ? { "X-Forwarded-For": clientIp } : {}),
+      },
+      body: form,
+      cache: "no-store",
+    });
+    const data = (await res.json().catch(() => ({}))) as anyParam;
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    const data = { error: "Tidak dapat terhubung ke server" } as anyParam;
+    return { ok: false, status: 0, data: data };
+  }
+}
+
 export async function backendFetch<anyParam>(
   path: string,
   opts: BackendOptions = {},

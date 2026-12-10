@@ -1,0 +1,679 @@
+package mdlPsglst
+
+type MdlPsglstParamsInputx struct {
+	Mnthfl_psgdtl string `json:"mnthfl_psgdtl,omitempty" bson:"mnthfl_psgdtl,omitempty"`
+	Datefl_psgdtl string `json:"datefl_psgdtl,omitempty" bson:"datefl_psgdtl,omitempty"`
+	Airlfl_psgdtl string `json:"airlfl_psgdtl,omitempty" bson:"airlfl_psgdtl,omitempty"`
+	Flnbfl_psgdtl string `json:"flnbfl_psgdtl,omitempty" bson:"flnbfl_psgdtl,omitempty"`
+	Depart_psgdtl string `json:"depart_psgdtl,omitempty" bson:"depart_psgdtl,omitempty"`
+	Routfl_psgdtl string `json:"routfl_psgdtl,omitempty" bson:"routfl_psgdtl,omitempty"`
+	Pnrcde_psgdtl string `json:"pnrcde_psgdtl,omitempty" bson:"pnrcde_psgdtl,omitempty"`
+	Tktnfl_psgdtl string `json:"tktnfl_psgdtl,omitempty" bson:"tktnfl_psgdtl,omitempty"`
+	Isitfl_psgdtl string `json:"isitfl_psgdtl,omitempty" bson:"isitfl_psgdtl,omitempty"`
+	Isittx_psgdtl string `json:"isittx_psgdtl,omitempty" bson:"isittx_psgdtl,omitempty"`
+	Isitir_psgdtl string `json:"isitir_psgdtl,omitempty" bson:"isitir_psgdtl,omitempty"`
+	Isitif_psgdtl string `json:"isitif_psgdtl,omitempty" bson:"isitif_psgdtl,omitempty"`
+	Isitwc_psgdtl string `json:"isitwc_psgdtl,omitempty" bson:"isitwc_psgdtl,omitempty"`
+	Isitpt_psgdtl string `json:"isitpt_psgdtl,omitempty" bson:"isitpt_psgdtl,omitempty"`
+	Nclear_psgdtl string `json:"nclear_psgdtl,omitempty" bson:"nclear_psgdtl,omitempty"`
+	Format_psgdtl string `json:"format_psgdtl,omitempty" bson:"format_psgdtl,omitempty"`
+	Keywrd_psgdtl string `json:"keywrd_psgdtl,omitempty" bson:"keywrd_psgdtl,omitempty"`
+	Pagenw_psgdtl int    `json:"pagenw_psgdtl,omitempty" bson:"pagenw_psgdtl,omitempty"`
+	Limitp_psgdtl int    `json:"limitp_psgdtl,omitempty" bson:"limitp_psgdtl,omitempty"`
+	Pagenw_mnfest int    `json:"pagenw_mnfest,omitempty" bson:"pagenw_mnfest,omitempty"`
+	Pagenw_slsrpt int    `json:"pagenw_slsrpt,omitempty" bson:"pagenw_slsrpt,omitempty"`
+	Limitp_errlog int    `json:"limitp_errlog,omitempty" bson:"limitp_errlog,omitempty"`
+	Erdvsn_errlog string `json:"erdvsn_errlog,omitempty" bson:"erdvsn_errlog,omitempty"`
+	Mnthfl_psgsmr string `json:"mnthfl_psgsmr,omitempty" bson:"mnthfl_psgsmr,omitempty"`
+	Datefl_psgsmr string `json:"datefl_psgsmr,omitempty" bson:"datefl_psgsmr,omitempty"`
+	Isitjn_psgsmr string `json:"isitjn_psgsmr,omitempty" bson:"isitjn_psgsmr,omitempty"`
+	Airlfl_psgsmr string `json:"airlfl_psgsmr,omitempty" bson:"airlfl_psgsmr,omitempty"`
+	Provnc_psgsmr string `json:"provnc_psgsmr,omitempty" bson:"provnc_psgsmr,omitempty"`
+	Flnbfl_psgsmr string `json:"flnbfl_psgsmr,omitempty" bson:"flnbfl_psgsmr,omitempty"`
+	Isitfl_psgsmr string `json:"isitfl_psgsmr,omitempty" bson:"isitfl_psgsmr,omitempty"`
+	Depart_psgsmr string `json:"depart_psgsmr,omitempty" bson:"depart_psgsmr,omitempty"`
+	Routfl_psgsmr string `json:"routfl_psgsmr,omitempty" bson:"routfl_psgsmr,omitempty"`
+	Keywrd_psgsmr string `json:"keywrd_psgsmr,omitempty" bson:"keywrd_psgsmr,omitempty"`
+	Pagenw_psgsmr int    `json:"pagenw_psgsmr,omitempty" bson:"pagenw_psgsmr,omitempty"`
+	Limitp_psgsmr int    `json:"limitp_psgsmr,omitempty" bson:"limitp_psgsmr,omitempty"`
+}
+
+type MdlPsglstPsgdtlDtbase struct {
+	Mnfest    string  `json:"mnfest" bson:"mnfest,omitempty"`
+	Slsrpt    string  `json:"slsrpt" bson:"slsrpt,omitempty"`
+	Noterr    string  `json:"noterr" bson:"noterr,omitempty"`
+	Source    string  `json:"source" bson:"source,omitempty"`
+	Tktnfl    string  `json:"tktnfl" bson:"tktnfl,omitempty"`
+	Tktnvc    string  `json:"tktnvc" bson:"tktnvc,omitempty"`
+	Tktnxc    string  `json:"tktnxc" bson:"tktnxc,omitempty"`
+	Pnrcde    string  `json:"pnrcde" bson:"pnrcde,omitempty"`
+	Pnritl    string  `json:"pnritl" bson:"pnritl,omitempty"`
+	Ntacrr    string  `json:"ntacrr" bson:"ntacrr,omitempty"`
+	Ntacrt    float64 `json:"ntacrt" bson:"ntacrt,omitempty"`
+	Ntaffl    int32   `json:"ntaffl" bson:"ntaffl"`
+	Ntafvc    float64 `json:"ntafvc" bson:"ntafvc"`
+	Taxcrr    string  `json:"taxcrr" bson:"taxcrr,omitempty"`
+	Taxcrt    float64 `json:"taxcrt" bson:"taxcrt,omitempty"`
+	Yqtxfl    int32   `json:"yqtxfl" bson:"yqtxfl"`
+	Yqtxvc    float64 `json:"yqtxvc" bson:"yqtxvc"`
+	Oldyqtxvc float64 `json:"Old_yqtxvc" bson:"Old_yqtxvc"`
+	Yrtxfl    int32   `json:"yrtxfl" bson:"yrtxfl"`
+	Yrtxvc    float64 `json:"yrtxvc" bson:"yrtxvc"`
+	Oldyrtxvc float64 `json:"Old_yrtxvc" bson:"Old_yrtxvc"`
+	Aptxvc    float64 `json:"aptxvc" bson:"aptxvc"`
+	Rwtxvc    string  `json:"rwtxvc" bson:"rwtxvc"`
+	Frrate    float64 `json:"frrate" bson:"frrate,omitempty"`
+	Frbcde    string  `json:"frbcde" bson:"frbcde,omitempty"`
+	Qsrcrw    string  `json:"qsrcrw" bson:"qsrcrw,omitempty"`
+	Qsrcvc    float64 `json:"qsrcvc" bson:"qsrcvc,omitempty"`
+	Frcalc    string  `json:"frcalc" bson:"frcalc,omitempty"`
+	Ndayfl    string  `json:"ndayfl" bson:"ndayfl,omitempty"`
+	Datefl    int32   `json:"datefl" bson:"datefl,omitempty"`
+	Datevc    int32   `json:"datevc" bson:"datevc,omitempty"`
+	Daterv    int32   `json:"daterv" bson:"daterv,omitempty"`
+	Mnthfl    int32   `json:"mnthfl" bson:"mnthfl,omitempty"`
+	Timefl    int64   `json:"timefl" bson:"timefl,omitempty"`
+	Timerv    int64   `json:"timerv" bson:"timerv,omitempty"`
+	Timeis    int64   `json:"timeis" bson:"timeis"`
+	Timecr    int64   `json:"timecr" bson:"timecr"`
+	Airlfl    string  `json:"airlfl" bson:"airlfl,omitempty"`
+	Airlvc    string  `json:"airlvc" bson:"airlvc,omitempty"`
+	Airlfr    string  `json:"airlfr" bson:"airlfr,omitempty"`
+	Airtyp    string  `json:"airtyp" bson:"airtyp,omitempty"`
+	Seatcn    string  `json:"seatcn" bson:"seatcn,omitempty"`
+	Flhour    float64 `json:"flhour" bson:"flhour,omitempty"`
+	Flnbfl    string  `json:"flnbfl" bson:"flnbfl,omitempty"`
+	Flnbjn    string  `json:"flnbjn" bson:"flnbjn,omitempty"`
+	Flnbvc    string  `json:"flnbvc" bson:"flnbvc,omitempty"`
+	Flgate    string  `json:"flgate" bson:"flgate,omitempty"`
+	Bookdc    int32   `json:"bookdc" bson:"bookdc,omitempty"`
+	Bookdy    int32   `json:"bookdy" bson:"bookdy,omitempty"`
+	Depart    string  `json:"depart" bson:"depart,omitempty"`
+	Arrivl    string  `json:"arrivl" bson:"arrivl,omitempty"`
+	Provnc    string  `json:"provnc" bson:"provnc,omitempty"`
+	Routfl    string  `json:"routfl" bson:"routfl,omitempty"`
+	Routvc    string  `json:"routvc" bson:"routvc,omitempty"`
+	Routvf    string  `json:"routvf" bson:"routvf,omitempty"`
+	Routac    string  `json:"routac" bson:"routac,omitempty"`
+	Routmx    string  `json:"routmx" bson:"routmx,omitempty"`
+	Routfr    string  `json:"routfr" bson:"routfr,omitempty"`
+	Routfx    string  `json:"routfx" bson:"routfx,omitempty"`
+	Routsg    string  `json:"routsg" bson:"routsg,omitempty"`
+	Linenb    int32   `json:"linenb" bson:"linenb,omitempty"`
+	Ckinnb    int32   `json:"ckinnb" bson:"ckinnb,omitempty"`
+	Gender    string  `json:"gender" bson:"gender,omitempty"`
+	Typepx    string  `json:"typepx" bson:"typepx,omitempty"`
+	Seatpx    string  `json:"seatpx" bson:"seatpx,omitempty"`
+	Groupc    string  `json:"groupc" bson:"groupc,omitempty"`
+	Totpax    int32   `json:"totpax" bson:"totpax,omitempty"`
+	Segpnr    string  `json:"segpnr" bson:"segpnr,omitempty"`
+	Segtkt    string  `json:"segtkt" bson:"segtkt,omitempty"`
+	Psgrid    string  `json:"psgrid" bson:"psgrid,omitempty"`
+	Tourcd    string  `json:"tourcd" bson:"tourcd,omitempty"`
+	Exctgr    string  `json:"exctgr" bson:"exctgr,omitempty"`
+	Frccmi    string  `json:"frccmi" bson:"frccmi,omitempty"`
+	Tktmod    string  `json:"tktmod" bson:"tktmod,omitempty"`
+	Prcdgt    string  `json:"prcdgt" bson:"prcdgt,omitempty"`
+	Cpntxt    string  `json:"cpntxt" bson:"cpntxt,omitempty"`
+	Exctyp    string  `json:"exctyp" bson:"exctyp,omitempty"`
+	Frccpi    string  `json:"frccpi" bson:"frccpi,omitempty"`
+	Staloc    string  `json:"staloc" bson:"staloc,omitempty"`
+	Stanbr    string  `json:"stanbr" bson:"stanbr,omitempty"`
+	Wrkloc    string  `json:"wrkloc" bson:"wrkloc,omitempty"`
+	Hmeloc    string  `json:"hmeloc" bson:"hmeloc,omitempty"`
+	Lniata    string  `json:"lniata" bson:"lniata,omitempty"`
+	Emplid    string  `json:"emplid" bson:"emplid,omitempty"`
+	Nmefst    string  `json:"nmefst" bson:"nmefst,omitempty"`
+	Nmelst    string  `json:"nmelst" bson:"nmelst,omitempty"`
+	Nmemax    string  `json:"nmemax" bson:"nmemax,omitempty"`
+	Cpnbfl    int32   `json:"cpnbfl" bson:"cpnbfl,omitempty"`
+	Cpnbvc    int32   `json:"cpnbvc" bson:"cpnbvc,omitempty"`
+	Clssfl    string  `json:"clssfl" bson:"clssfl,omitempty"`
+	Clssvc    string  `json:"clssvc" bson:"clssvc,omitempty"`
+	Statvc    string  `json:"statvc" bson:"statvc,omitempty"`
+	Cbinfl    string  `json:"cbinfl" bson:"cbinfl,omitempty"`
+	Cbinvc    string  `json:"cbinvc" bson:"cbinvc,omitempty"`
+	Agtdie    string  `json:"agtdie" bson:"agtdie,omitempty"`
+	Agtdcr    string  `json:"agtdcr" bson:"agtdcr,omitempty"`
+	Codels    string  `json:"codels" bson:"codels,omitempty"`
+	Isitfl    string  `json:"isitfl" bson:"isitfl,omitempty"`
+	Isittx    string  `json:"isittx" bson:"isittx,omitempty"`
+	Isitif    string  `json:"isitif" bson:"isitif,omitempty"`
+	Isitwc    string  `json:"isitwc" bson:"isitwc,omitempty"`
+	Isitpt    string  `json:"isitpt" bson:"isitpt,omitempty"`
+	Isitir    string  `json:"isitir" bson:"isitir,omitempty"`
+	Isitct    string  `json:"isitct" bson:"isitct,omitempty"`
+	Isitnr    string  `json:"isitnr" bson:"isitnr"`
+	Isitiv    string  `json:"isitiv" bson:"isitiv,omitempty"`
+	Isitof    string  `json:"isitof" bson:"isitof"`
+	Srcfrb    string  `json:"srcfrb" bson:"srcfrb,omitempty"`
+	Srcyqf    string  `json:"srcyqf" bson:"srcyqf,omitempty"`
+	Noteup    string  `json:"noteup" bson:"noteup,omitempty"`
+	Updtby    string  `json:"updtby" bson:"updtby,omitempty"`
+	Prmkey    string  `json:"prmkey" bson:"prmkey,omitempty"`
+	Rmkusr    string  `json:"rmkusr" bson:"rmkusr,omitempty"`
+	Rmkvcr    string  `json:"Rmkvcr" bson:"Rmkvcr,omitempty"`
+	Rmkend    string  `json:"Rmkend" bson:"Rmkend,omitempty"`
+
+	// Ancillary
+	Gpcdae string  `json:"gpcdae" bson:"gpcdae,omitempty"`
+	Sbcdae string  `json:"sbcdae" bson:"sbcdae,omitempty"`
+	Descae string  `json:"descae" bson:"descae,omitempty"`
+	Wgbgae int32   `json:"wgbgae" bson:"wgbgae,omitempty"`
+	Qtbgae int32   `json:"qtbgae" bson:"qtbgae,omitempty"`
+	Routae string  `json:"routae" bson:"routae,omitempty"`
+	Fareae float64 `json:"fareae" bson:"fareae,omitempty"`
+	Currae string  `json:"currae" bson:"currae,omitempty"`
+	Emdnae string  `json:"emdnae" bson:"emdnae,omitempty"`
+
+	// Bagtag
+	Nmbrbt string `json:"nmbrbt" bson:"nmbrbt,omitempty"`
+	Qntybt int32  `json:"qntybt" bson:"qntybt,omitempty"`
+	Wghtbt int32  `json:"wghtbt" bson:"wghtbt,omitempty"`
+	Paidbt int32  `json:"paidbt" bson:"paidbt,omitempty"`
+	Fbavbt int32  `json:"fbavbt" bson:"fbavbt,omitempty"`
+	Hfbabt int32  `json:"hfbabt" bson:"hfbabt,omitempty"`
+	Qtotbt int32  `json:"qtotbt" bson:"qtotbt,omitempty"`
+	Wtotbt int32  `json:"wtotbt" bson:"wtotbt"`
+	Ptotbt int32  `json:"ptotbt" bson:"ptotbt,omitempty"`
+	Ftotbt int32  `json:"ftotbt" bson:"ftotbt,omitempty"`
+	Typebt string `json:"typebt" bson:"typebt,omitempty"`
+	Coment string `json:"coment" bson:"coment,omitempty"`
+
+	// Outbound
+	Airlob string `json:"airlob" bson:"airlob,omitempty"`
+	Flnbob string `json:"flnbob" bson:"flnbob,omitempty"`
+	Clssob string `json:"clssob" bson:"clssob,omitempty"`
+	Routob string `json:"routob" bson:"routob,omitempty"`
+	Dateob int32  `json:"dateob" bson:"dateob,omitempty"`
+	Timeob int64  `json:"timeob" bson:"timeob,omitempty"`
+
+	// Inbound
+	Airlib string `json:"airlib" bson:"airlib,omitempty"`
+	Flnbib string `json:"flnbib" bson:"flnbib,omitempty"`
+	Clssib string `json:"clssib" bson:"clssib,omitempty"`
+	Dstrib string `json:"dstrib" bson:"dstrib,omitempty"`
+	Dateib int32  `json:"dateib" bson:"dateib,omitempty"`
+	Timeib int64  `json:"timeib" bson:"timeib,omitempty"`
+
+	// Ireg
+	Codeir string `json:"codeir" bson:"codeir,omitempty"`
+	Airlir string `json:"airlir" bson:"airlir,omitempty"`
+	Flnbir string `json:"flnbir" bson:"flnbir,omitempty"`
+	Dateir int32  `json:"dateir" bson:"dateir,omitempty"`
+
+	// Infant
+	Tktnif string `json:"tktnif" bson:"tktnif,omitempty"`
+	Cpnbif int32  `json:"cpnbif" bson:"cpnbif,omitempty"`
+	Dateif int32  `json:"dateif" bson:"dateif,omitempty"`
+	Clssif string `json:"clssif" bson:"clssif,omitempty"`
+	Routif string `json:"routif" bson:"routif,omitempty"`
+	Statif string `json:"statif" bson:"statif,omitempty"`
+	Paxsif string `json:"paxsif" bson:"paxsif,omitempty"`
+
+	// Cancel bagtag
+	Airlxt string `json:"airlxt" bson:"airlxt,omitempty"`
+	Dstrxt string `json:"dstrxt" bson:"dstrxt,omitempty"`
+	Nmbrxt string `json:"nmbrxt" bson:"nmbrxt,omitempty"`
+}
+
+type MdlPsglstPsgdtlDfault struct {
+	Mnfest string  `json:"mnfest" bson:"mnfest"`
+	Slsrpt string  `json:"slsrpt" bson:"slsrpt"`
+	Noterr string  `json:"noterr" bson:"noterr"`
+	Source string  `json:"source" bson:"source"`
+	Tktnfl string  `json:"tktnfl" bson:"tktnfl"`
+	Tktnvc string  `json:"tktnvc" bson:"tktnvc"`
+	Tktnxc string  `json:"tktnxc" bson:"tktnxc"`
+	Pnrcde string  `json:"pnrcde" bson:"pnrcde"`
+	Pnritl string  `json:"pnritl" bson:"pnritl"`
+	Ntacrr string  `json:"ntacrr" bson:"ntacrr"`
+	Ntacrt float64 `json:"ntacrt" bson:"ntacrt"`
+	Ntaffl int32   `json:"ntaffl" bson:"ntaffl"`
+	Ntafvc float64 `json:"ntafvc" bson:"ntafvc"`
+	Taxcrr string  `json:"taxcrr" bson:"taxcrr"`
+	Taxcrt float64 `json:"taxcrt" bson:"taxcrt"`
+	Yqtxfl int32   `json:"yqtxfl" bson:"yqtxfl"`
+	Yqtxvc float64 `json:"yqtxvc" bson:"yqtxvc"`
+	Yrtxfl int32   `json:"yrtxfl" bson:"yrtxfl"`
+	Yrtxvc float64 `json:"yrtxvc" bson:"yrtxvc"`
+	Aptxvc float64 `json:"aptxvc" bson:"aptxvc"`
+	Rwtxvc string  `json:"rwtxvc" bson:"rwtxvc"`
+	Frrate float64 `json:"frrate" bson:"frrate"`
+	Frbcde string  `json:"frbcde" bson:"frbcde"`
+	Qsrcrw string  `json:"qsrcrw" bson:"qsrcrw"`
+	Qsrcvc float64 `json:"qsrcvc" bson:"qsrcvc"`
+	Frcalc string  `json:"frcalc" bson:"frcalc"`
+	Ndayfl string  `json:"ndayfl" bson:"ndayfl"`
+	Datefl int32   `json:"datefl" bson:"datefl"`
+	Datevc int32   `json:"datevc" bson:"datevc"`
+	Daterv int32   `json:"daterv" bson:"daterv"`
+	Mnthfl int32   `json:"mnthfl" bson:"mnthfl"`
+	Timefl int64   `json:"timefl" bson:"timefl"`
+	Timerv int64   `json:"timerv" bson:"timerv"`
+	Timeis int64   `json:"timeis" bson:"timeis"`
+	Timecr int64   `json:"timecr" bson:"timecr"`
+	Airlfl string  `json:"airlfl" bson:"airlfl"`
+	Airlvc string  `json:"airlvc" bson:"airlvc"`
+	Airlfr string  `json:"airlfr" bson:"airlfr"`
+	Airtyp string  `json:"airtyp" bson:"airtyp"`
+	Seatcn string  `json:"seatcn" bson:"seatcn"`
+	Flhour float64 `json:"flhour" bson:"flhour"`
+	Flnbfl string  `json:"flnbfl" bson:"flnbfl"`
+	Flnbjn string  `json:"flnbjn" bson:"flnbjn"`
+	Flnbvc string  `json:"flnbvc" bson:"flnbvc"`
+	Flgate string  `json:"flgate" bson:"flgate"`
+	Bookdc int32   `json:"bookdc" bson:"bookdc"`
+	Bookdy int32   `json:"bookdy" bson:"bookdy"`
+	Depart string  `json:"depart" bson:"depart"`
+	Arrivl string  `json:"arrivl" bson:"arrivl"`
+	Provnc string  `json:"provnc" bson:"provnc"`
+	Routfl string  `json:"routfl" bson:"routfl"`
+	Routvc string  `json:"routvc" bson:"routvc"`
+	Routvf string  `json:"routvf" bson:"routvf"`
+	Routac string  `json:"routac" bson:"routac"`
+	Routmx string  `json:"routmx" bson:"routmx"`
+	Routfr string  `json:"routfr" bson:"routfr"`
+	Routfx string  `json:"routfx" bson:"routfx"`
+	Routsg string  `json:"routsg" bson:"routsg"`
+	Linenb int32   `json:"linenb" bson:"linenb"`
+	Ckinnb int32   `json:"ckinnb" bson:"ckinnb"`
+	Gender string  `json:"gender" bson:"gender"`
+	Typepx string  `json:"typepx" bson:"typepx"`
+	Seatpx string  `json:"seatpx" bson:"seatpx"`
+	Groupc string  `json:"groupc" bson:"groupc"`
+	Totpax int32   `json:"totpax" bson:"totpax"`
+	Segpnr string  `json:"segpnr" bson:"segpnr"`
+	Segtkt string  `json:"segtkt" bson:"segtkt"`
+	Psgrid string  `json:"psgrid" bson:"psgrid"`
+	Tourcd string  `json:"tourcd" bson:"tourcd"`
+	Staloc string  `json:"staloc" bson:"staloc"`
+	Stanbr string  `json:"stanbr" bson:"stanbr"`
+	Wrkloc string  `json:"wrkloc" bson:"wrkloc"`
+	Hmeloc string  `json:"hmeloc" bson:"hmeloc"`
+	Lniata string  `json:"lniata" bson:"lniata"`
+	Emplid string  `json:"emplid" bson:"emplid"`
+	Nmefst string  `json:"nmefst" bson:"nmefst"`
+	Nmelst string  `json:"nmelst" bson:"nmelst"`
+	Nmemax string  `json:"nmemax" bson:"nmemax"`
+	Cpnbfl int32   `json:"cpnbfl" bson:"cpnbfl"`
+	Cpnbvc int32   `json:"cpnbvc" bson:"cpnbvc"`
+	Clssfl string  `json:"clssfl" bson:"clssfl"`
+	Clssvc string  `json:"clssvc" bson:"clssvc"`
+	Statvc string  `json:"statvc" bson:"statvc"`
+	Cbinfl string  `json:"cbinfl" bson:"cbinfl"`
+	Cbinvc string  `json:"cbinvc" bson:"cbinvc"`
+	Agtdie string  `json:"agtdie" bson:"agtdie"`
+	Agtdcr string  `json:"agtdcr" bson:"agtdcr"`
+	Codels string  `json:"codels" bson:"codels"`
+	Isitfl string  `json:"isitfl" bson:"isitfl"`
+	Isittx string  `json:"isittx" bson:"isittx"`
+	Isitif string  `json:"isitif" bson:"isitif"`
+	Isitwc string  `json:"isitwc" bson:"isitwc"`
+	Isitpt string  `json:"isitpt" bson:"isitpt"`
+	Isitir string  `json:"isitir" bson:"isitir"`
+	Isitct string  `json:"isitct" bson:"isitct"`
+	Isitnr string  `json:"isitnr" bson:"isitnr"`
+	Isitiv string  `json:"isitiv" bson:"isitiv"`
+	Isitof string  `json:"isitof" bson:"isitof"`
+	Srcfrb string  `json:"srcfrb" bson:"srcfrb"`
+	Srcyqf string  `json:"srcyqf" bson:"srcyqf"`
+	Noteup string  `json:"noteup" bson:"noteup"`
+	Updtby string  `json:"updtby" bson:"updtby"`
+	Prmkey string  `json:"prmkey" bson:"prmkey"`
+	Rmkusr string  `json:"rmkusr" bson:"rmkusr"`
+	Rmkvcr string  `json:"Rmkvcr" bson:"Rmkvcr"`
+
+	// Ancillary
+	Gpcdae string  `json:"gpcdae" bson:"gpcdae"`
+	Sbcdae string  `json:"sbcdae" bson:"sbcdae"`
+	Descae string  `json:"descae" bson:"descae"`
+	Wgbgae int32   `json:"wgbgae" bson:"wgbgae"`
+	Qtbgae int32   `json:"qtbgae" bson:"qtbgae"`
+	Routae string  `json:"routae" bson:"routae"`
+	Fareae float64 `json:"fareae" bson:"fareae"`
+	Currae string  `json:"currae" bson:"currae"`
+	Emdnae string  `json:"emdnae" bson:"emdnae"`
+
+	// Bagtag
+	Nmbrbt string `json:"nmbrbt" bson:"nmbrbt"`
+	Qntybt int32  `json:"qntybt" bson:"qntybt"`
+	Wghtbt int32  `json:"wghtbt" bson:"wghtbt"`
+	Paidbt int32  `json:"paidbt" bson:"paidbt"`
+	Fbavbt int32  `json:"fbavbt" bson:"fbavbt"`
+	Hfbabt int32  `json:"hfbabt" bson:"hfbabt"`
+	Qtotbt int32  `json:"qtotbt" bson:"qtotbt"`
+	Wtotbt int32  `json:"wtotbt" bson:"wtotbt"`
+	Ptotbt int32  `json:"ptotbt" bson:"ptotbt"`
+	Ftotbt int32  `json:"ftotbt" bson:"ftotbt"`
+	Typebt string `json:"typebt" bson:"typebt"`
+	Coment string `json:"coment" bson:"coment"`
+
+	// Outbound
+	Airlob string `json:"airlob" bson:"airlob"`
+	Flnbob string `json:"flnbob" bson:"flnbob"`
+	Clssob string `json:"clssob" bson:"clssob"`
+	Routob string `json:"routob" bson:"routob"`
+	Dateob int32  `json:"dateob" bson:"dateob"`
+	Timeob int64  `json:"timeob" bson:"timeob"`
+
+	// Inbound
+	Airlib string `json:"airlib" bson:"airlib"`
+	Flnbib string `json:"flnbib" bson:"flnbib"`
+	Clssib string `json:"clssib" bson:"clssib"`
+	Dstrib string `json:"dstrib" bson:"dstrib"`
+	Dateib int32  `json:"dateib" bson:"dateib"`
+	Timeib int64  `json:"timeib" bson:"timeib"`
+
+	// Ireg
+	Codeir string `json:"codeir" bson:"codeir"`
+	Airlir string `json:"airlir" bson:"airlir"`
+	Flnbir string `json:"flnbir" bson:"flnbir"`
+	Dateir int32  `json:"dateir" bson:"dateir"`
+
+	// Infant
+	Tktnif string `json:"tktnif" bson:"tktnif"`
+	Cpnbif int32  `json:"cpnbif" bson:"cpnbif"`
+	Dateif int32  `json:"dateif" bson:"dateif"`
+	Clssif string `json:"clssif" bson:"clssif"`
+	Routif string `json:"routif" bson:"routif"`
+	Statif string `json:"statif" bson:"statif"`
+	Paxsif string `json:"paxsif" bson:"paxsif"`
+
+	// Cancel bagtag
+	Airlxt string `json:"airlxt" bson:"airlxt"`
+	Dstrxt string `json:"dstrxt" bson:"dstrxt"`
+	Nmbrxt string `json:"nmbrxt" bson:"nmbrxt"`
+}
+
+type MdlPsglstPsgdtlMnferr struct {
+	Noterr string `json:"noterr" bson:"noterr"`
+	Prmkey string `json:"prmkey" bson:"prmkey"`
+	Pnrcde string `json:"pnrcde" bson:"pnrcde"`
+	Seatpx string `json:"seatpx" bson:"seatpx"`
+	Nmelst string `json:"nmelst" bson:"nmelst"`
+	Nmefst string `json:"nmefst" bson:"nmefst"`
+	Groupc string `json:"groupc" bson:"groupc"`
+	Airlfl string `json:"airlfl" bson:"airlfl"`
+	Flnbfl string `json:"flnbfl" bson:"flnbfl"`
+	Routfl string `json:"routfl" bson:"routfl"`
+	Datefl int32  `json:"datefl" bson:"datefl"`
+	Tktnvc string `json:"tktnvc" bson:"tktnvc"`
+	Airlvc string `json:"airlvc" bson:"airlvc"`
+	Flnbvc string `json:"flnbvc" bson:"flnbvc"`
+	Routvc string `json:"routvc" bson:"routvc"`
+	Cpnbvc int32  `json:"cpnbvc" bson:"cpnbvc"`
+	Statvc string `json:"statvc" bson:"statvc"`
+	Timeis int64  `json:"timeis" bson:"timeis"`
+	Rmkusr string `json:"rmkusr" bson:"rmkusr"`
+}
+
+type MdlPsglstPsgdtlSlserr struct {
+	Noterr string  `json:"noterr" bson:"noterr"`
+	Prmkey string  `json:"prmkey" bson:"prmkey"`
+	Pnrcde string  `json:"pnrcde" bson:"pnrcde"`
+	Airlfl string  `json:"airlfl" bson:"airlfl"`
+	Flnbfl string  `json:"flnbfl" bson:"flnbfl"`
+	Routfl string  `json:"routfl" bson:"routfl"`
+	Routvc string  `json:"routvc" bson:"routvc"`
+	Routac string  `json:"routac" bson:"routac"`
+	Provnc string  `json:"provnc" bson:"provnc"`
+	Datefl int32   `json:"datefl" bson:"datefl"`
+	Timecr int64   `json:"timecr" bson:"timecr"`
+	Timeis int64   `json:"timeis" bson:"timeis"`
+	Tktnvc string  `json:"tktnvc" bson:"tktnvc"`
+	Clssfl string  `json:"clssfl" bson:"clssfl"`
+	Clssvc string  `json:"clssvc" bson:"clssvc"`
+	Isitnr string  `json:"isitnr" bson:"isitnr"`
+	Isitfl string  `json:"isitfl" bson:"isitfl"`
+	Isitct string  `json:"isitct" bson:"isitct"`
+	Frcalc string  `json:"frcalc" bson:"frcalc"`
+	Ntacrr string  `json:"ntacrr" bson:"ntacrr"`
+	Ntacrt float64 `json:"ntacrt" bson:"ntacrt"`
+	Ntafvc float64 `json:"ntafvc" bson:"ntafvc"`
+	Taxcrr string  `json:"taxcrr" bson:"taxcrr"`
+	Taxcrt float64 `json:"taxcrt" bson:"taxcrt"`
+	Yqtxvc float64 `json:"yqtxvc" bson:"yqtxvc"`
+	Yrtxvc float64 `json:"yrtxvc" bson:"yrtxvc"`
+	Qsrcvc float64 `json:"qsrcvc" bson:"qsrcvc"`
+	Frrate float64 `json:"frrate" bson:"frrate"`
+}
+
+type MdlPsglstPsgdtlFmthai struct {
+	Noterr string  `json:"noterr" bson:"noterr"`
+	Prmkey string  `json:"prmkey" bson:"prmkey"`
+	Pnrcde string  `json:"pnrcde" bson:"pnrcde"`
+	Airlfl string  `json:"airlfl" bson:"airlfl"`
+	Flnbfl string  `json:"flnbfl" bson:"flnbfl"`
+	Routfl string  `json:"routfl" bson:"routfl"`
+	Routvc string  `json:"routvc" bson:"routvc"`
+	Routac string  `json:"routac" bson:"routac"`
+	Provnc string  `json:"provnc" bson:"provnc"`
+	Datefl int32   `json:"datefl" bson:"datefl"`
+	Timecr int64   `json:"timecr" bson:"timecr"`
+	Timeis int64   `json:"timeis" bson:"timeis"`
+	Tktnvc string  `json:"tktnvc" bson:"tktnvc"`
+	Nmefst string  `json:"nmefst" bson:"nmefst"`
+	Nmelst string  `json:"nmelst" bson:"nmelst"`
+	Clssfl string  `json:"clssfl" bson:"clssfl"`
+	Clssvc string  `json:"clssvc" bson:"clssvc"`
+	Isitnr string  `json:"isitnr" bson:"isitnr"`
+	Isitfl string  `json:"isitfl" bson:"isitfl"`
+	Isitct string  `json:"isitct" bson:"isitct"`
+	Frcalc string  `json:"frcalc" bson:"frcalc"`
+	Ntacrr string  `json:"ntacrr" bson:"ntacrr"`
+	Ntacrt float64 `json:"ntacrt" bson:"ntacrt"`
+	Ntafvc float64 `json:"ntafvc" bson:"ntafvc"`
+	Taxcrr string  `json:"taxcrr" bson:"taxcrr"`
+	Taxcrt float64 `json:"taxcrt" bson:"taxcrt"`
+	Yqtxvc float64 `json:"yqtxvc" bson:"yqtxvc"`
+	Yrtxvc float64 `json:"yrtxvc" bson:"yrtxvc"`
+	Qsrcvc float64 `json:"qsrcvc" bson:"qsrcvc"`
+	Aptxvc float64 `json:"aptxvc" bson:"aptxvc"`
+	Rwtxvc string  `json:"rwtxvc" bson:"rwtxvc"`
+	Staloc string  `json:"staloc" bson:"staloc"`
+	Hmeloc string  `json:"hmeloc" bson:"hmeloc"`
+	Agtdie string  `json:"agtdie" bson:"agtdie"`
+	Frbcde string  `json:"frbcde" bson:"frbcde"`
+	Tourcd string  `json:"tourcd" bson:"tourcd"`
+	Descae string  `json:"descae" bson:"descae"`
+	Sbcdae string  `json:"sbcdae" bson:"sbcdae"`
+	Fbavbt int32   `json:"fbavbt" bson:"fbavbt"`
+	Qtbgae int32   `json:"qtbgae" bson:"qtbgae"`
+	Wgbgae int32   `json:"wgbgae" bson:"wgbgae"`
+}
+
+type MdlPsglstPsgdtlFmwchr struct {
+	Prmkey string `json:"prmkey" bson:"prmkey"`
+	Airlfl string `json:"airlfl" bson:"airlfl"`
+	Flnbfl string `json:"flnbfl" bson:"flnbfl"`
+	Datefl int32  `json:"datefl" bson:"datefl"`
+	Depart string `json:"depart" bson:"depart"`
+	Arrivl string `json:"arrivl" bson:"arrivl"`
+	Nmefst string `json:"nmefst" bson:"nmefst"`
+	Nmelst string `json:"nmelst" bson:"nmelst"`
+	Groupc string `json:"groupc" bson:"groupc"`
+	Totpax int32  `json:"totpax" bson:"totpax"`
+	Seatpx string `json:"seatpx" bson:"seatpx"`
+	Tktnfl string `json:"tktnfl" bson:"tktnfl"`
+	Cpnbvc int32  `json:"cpnbvc" bson:"cpnbvc"`
+	Clssvc string `json:"clssvc" bson:"clssvc"`
+	Pnrcde string `json:"pnrcde" bson:"pnrcde"`
+	Pnritl string `json:"pnritl" bson:"pnritl"`
+	Coment string `json:"coment" bson:"coment"`
+	Emdnae string `json:"emdnae" bson:"emdnae"`
+	Gpcdae string `json:"gpcdae" bson:"gpcdae"`
+	Descae string `json:"descae" bson:"descae"`
+	Routae string `json:"routae" bson:"routae"`
+	Currae string `json:"currae" bson:"currae"`
+	Fareae string `json:"fareae" bson:"fareae"`
+	Isittx string `json:"isittx" bson:"isittx"`
+	Codels string `json:"codels" bson:"codels"`
+	Status string `json:"status" bson:"status"`
+}
+
+type MdlPsglstPsgdtlFmtinf struct {
+	Prmkey string `json:"prmkey" bson:"prmkey"`
+	Airlfl string `json:"airlfl" bson:"airlfl"`
+	Flnbfl string `json:"flnbfl" bson:"flnbfl"`
+	Datefl int32  `json:"datefl" bson:"datefl"`
+	Depart string `json:"depart" bson:"depart"`
+	Arrivl string `json:"arrivl" bson:"arrivl"`
+	Tktnif string `json:"tktnif" bson:"tktnif"`
+	Cpnbif int32  `json:"cpnbif" bson:"cpnbif"`
+	Dateif int32  `json:"dateif" bson:"dateif"`
+	Clssif string `json:"clssif" bson:"clssif"`
+	Routif string `json:"routif" bson:"routif"`
+	Statif string `json:"statif" bson:"statif"`
+	Nmefst string `json:"nmefst" bson:"nmefst"`
+	Nmelst string `json:"nmelst" bson:"nmelst"`
+	Isittx string `json:"isittx" bson:"isittx"`
+	Isitif string `json:"isitif" bson:"isitif"`
+	Isitwc string `json:"isitwc" bson:"isitwc"`
+	Cpnbvc int32  `json:"cpnbvc" bson:"cpnbvc"`
+	Clssvc string `json:"clssvc" bson:"clssvc"`
+	Routvc string `json:"routvc" bson:"routvc"`
+	Statvc string `json:"statvc" bson:"statvc"`
+	Notedt string `json:"notedt" bson:"notedt"`
+	Paxsif string `json:"paxsif" bson:"paxsif"`
+	Pnrcde string `json:"pnrcde" bson:"pnrcde"`
+	Codels string `json:"codels" bson:"codels"`
+}
+
+type MdlPsglstPsgdtlEbtfmt struct {
+	Prmkey string `json:"prmkey" bson:"prmkey"`
+	Mnthfl int32  `json:"mnthfl" bson:"mnthfl"`
+	Airlfl string `json:"airlfl" bson:"airlfl"`
+	Flnbfl string `json:"flnbfl" bson:"flnbfl"`
+	Datefl int32  `json:"datefl" bson:"datefl"`
+	Depart string `json:"depart" bson:"depart"`
+	Arrivl string `json:"arrivl" bson:"arrivl"`
+	Nmelst string `json:"nmelst" bson:"nmelst"`
+	Nmefst string `json:"nmefst" bson:"nmefst"`
+	Groupc string `json:"groupc" bson:"groupc"`
+	Totpax int32  `json:"totpax" bson:"totpax"`
+	Seatpx string `json:"seatpx" bson:"seatpx"`
+	Tktnvc string `json:"tktnvc" bson:"tktnvc"`
+	Cpnbvc int32  `json:"cpnbvc" bson:"cpnbvc"`
+	Clssvc string `json:"clssvc" bson:"clssvc"`
+	Qtotbt int32  `json:"qtotbt" bson:"qtotbt"`
+	Wtotbt int32  `json:"wtotbt" bson:"wtotbt"`
+	Srchge string `json:"srchge" bson:"srchge"`
+	Ftotbt int32  `json:"ftotbt" bson:"ftotbt"`
+	Ptotbt int32  `json:"ptotbt" bson:"ptotbt"`
+	// Shopay int32  `json:"shopay" bson:"shopay"`
+	Coment string `json:"coment" bson:"coment"`
+	// Cmnstf string `json:"cmnstf" bson:"cmnstf"`
+	Agtdcr string `json:"agtdcr" bson:"agtdcr"`
+	Descae string `json:"descae" bson:"descae"`
+	Currae string `json:"currae" bson:"currae"`
+	// Total string `json:"total" bson:"total"`
+	// domint string `json:"domint" bson:"domint"`
+	Timeis int64  `json:"timeis" bson:"timeis"`
+	Pnrcde string `json:"pnrcde" bson:"pnrcde"`
+	Pnritl string `json:"pnritl" bson:"pnritl"`
+	Agtdie string `json:"agtdie" bson:"agtdie"`
+	Isitct string `json:"Isitct" bson:"Isitct"`
+	Airtyp string `json:"airtyp" bson:"airtyp"`
+	// folllow string `json:"folllow" bson:"folllow"`
+	// categr string `json:"categr" bson:"categr"`
+	Isitfl string `json:"isitfl" bson:"isitfl"`
+	Isittx string `json:"isittx" bson:"isittx"`
+	Isitif string `json:"isitif" bson:"isitif"`
+	Isitwc string `json:"isitwc" bson:"isitwc"`
+}
+
+type MdlPsglstPsgdtlTktfmt struct {
+	Nmefst string `json:"nmefst" bson:"nmefst"`
+	Nmelst string `json:"nmelst" bson:"nmelst"`
+	Airlfl string `json:"airlfl" bson:"airlfl"`
+	Flnbfl string `json:"flnbfl" bson:"flnbfl"`
+	Datefl int32  `json:"datefl" bson:"datefl"`
+	Depart string `json:"depart" bson:"depart"`
+	Groupc string `json:"groupc" bson:"groupc"`
+	Arrivl string `json:"arrivl" bson:"arrivl"`
+	Seatpx string `json:"seatpx" bson:"seatpx"`
+	Tktnvc string `json:"tktnvc" bson:"tktnvc"`
+	Cpnbvc int32  `json:"cpnbvc" bson:"cpnbvc"`
+	Datevc int32  `json:"datevc" bson:"datevc"`
+	Clssvc string `json:"clssvc" bson:"clssvc"`
+	Routvc string `json:"routvc" bson:"routvc"`
+	Statvc string `json:"statvc" bson:"statvc"`
+	Isittx string `json:"isittx" bson:"isittx"`
+	Isitif string `json:"isitif" bson:"isitif"`
+	Isitwc string `json:"isitwc" bson:"isitwc"`
+	Noteup string `json:"noteup" bson:"noteup"`
+	Gender string `json:"gender" bson:"gender"`
+	Routfl string `json:"routfl" bson:"routfl"`
+	Isitir string `json:"isitir" bson:"isitir"`
+	Isitof string `json:"isitof" bson:"isitof"`
+	Prmkey string `json:"prmkey" bson:"prmkey"`
+}
+
+type MdlPsglstPsgdtlPprtkt struct {
+	Prmkey string `json:"prmkey" bson:"prmkey"`
+	Airlfl string `json:"airlfl" bson:"airlfl"`
+	Flnbfl string `json:"flnbfl" bson:"flnbfl"`
+	Depart string `json:"depart" bson:"depart"`
+	Arrivl string `json:"arrivl" bson:"arrivl"`
+	Nmefst string `json:"nmefst" bson:"nmefst"`
+	Nmelst string `json:"nmelst" bson:"nmelst"`
+	Seatpx string `json:"seatpx" bson:"seatpx"`
+	Groupc string `json:"groupc" bson:"groupc"`
+	Totpax int32  `json:"totpax" bson:"totpax"`
+	Clssvc string `json:"clssvc" bson:"clssvc"`
+	Pnrcde string `json:"pnrcde" bson:"pnrcde"`
+	Pnritl string `json:"pnritl" bson:"pnritl"`
+	Tktnvc string `json:"tktnvc" bson:"tktnvc"`
+	Codels string `json:"codels" bson:"codels"`
+	Coment string `json:"coment" bson:"coment"`
+	Isitfl string `json:"isitfl" bson:"isitfl"`
+	Isittx string `json:"isittx" bson:"isittx"`
+	Isitpt string `json:"isitpt" bson:"isitpt"`
+}
+
+type MdlPsglstPsgdtlIrfmrt struct {
+	Prmkey string  `json:"prmkey" bson:"prmkey"`
+	Airlfl string  `json:"airlfl" bson:"airlfl"`
+	Flnbfl string  `json:"flnbfl" bson:"flnbfl"`
+	Datefl int32   `json:"datefl" bson:"datefl"`
+	Depart string  `json:"depart" bson:"depart"`
+	Arrivl string  `json:"arrivl" bson:"arrivl"`
+	Clssfl string  `json:"clssfl" bson:"clssfl"`
+	Airlvc string  `json:"airlvc" bson:"airlvc"`
+	Flnbvc string  `json:"flnbvc" bson:"flnbvc"`
+	Datevc int32   `json:"datevc" bson:"datevc"`
+	Routvc string  `json:"routvc" bson:"routvc"`
+	Clssvc string  `json:"clssvc" bson:"clssvc"`
+	Nmefst string  `json:"nmefst" bson:"nmefst"`
+	Nmelst string  `json:"nmelst" bson:"nmelst"`
+	Groupc string  `json:"groupc" bson:"groupc"`
+	Totpax int32   `json:"totpax" bson:"totpax"`
+	Seatpx string  `json:"seatpx" bson:"seatpx"`
+	Codeir string  `json:"codeir" bson:"codeir"`
+	Tktnvc string  `json:"tktnvc" bson:"tktnvc"`
+	Cpnbvc int32   `json:"cpnbvc" bson:"cpnbvc"`
+	Statvc string  `json:"statvc" bson:"statvc"`
+	Hmeloc string  `json:"hmeloc" bson:"hmeloc"`
+	Agtdie string  `json:"agtdie" bson:"agtdie"`
+	Pnrcde string  `json:"pnrcde" bson:"pnrcde"`
+	Pnritl string  `json:"pnritl" bson:"pnritl"`
+	Isittx string  `json:"isittx" bson:"isittx"`
+	Gpcdae string  `json:"gpcdae" bson:"gpcdae"`
+	Sbcdae string  `json:"sbcdae" bson:"sbcdae"`
+	Descae string  `json:"descae" bson:"descae"`
+	Routae string  `json:"routae" bson:"routae"`
+	Fareae float64 `json:"fareae" bson:"fareae"`
+	Currae string  `json:"currae" bson:"currae"`
+	Emdnae string  `json:"emdnae" bson:"emdnae"`
+	Airlob string  `json:"airlob" bson:"airlob"`
+	Flnbob string  `json:"flnbob" bson:"flnbob"`
+	Clssob string  `json:"clssob" bson:"clssob"`
+	Routob string  `json:"routob" bson:"routob"`
+	Dateob int32   `json:"dateob" bson:"dateob"`
+	Airlib string  `json:"airlib" bson:"airlib"`
+	Flnbib string  `json:"flnbib" bson:"flnbib"`
+	Clssib string  `json:"clssib" bson:"clssib"`
+	Dstrib string  `json:"dstrib" bson:"dstrib"`
+	Dateib int32   `json:"dateib" bson:"dateib"`
+}

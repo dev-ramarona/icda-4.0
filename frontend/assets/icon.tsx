@@ -1,4 +1,10 @@
-import { Database, LucideIcon, Plane, UserCog2Icon } from "lucide-react";
+import {
+  Database,
+  LucideIcon,
+  Plane,
+  UserCog2Icon,
+  Workflow,
+} from "lucide-react";
 
 // export function SvgBgCloud() {
 //   return (
@@ -66,4 +72,6 @@ export const AssetIconMenu: Record<string, LucideIcon> = {
   database: Database,
   plane: Plane,
   users: UserCog2Icon,
+  process: Workflow,
+  workflow: Workflow,
 };

@@ -10,6 +10,7 @@ package handlerFlight
 // ============================================================
 
 import (
+	fncMnfsmr "backend/main/process/mnfsmr/function"
 	modelUser "backend/main/user/models"
 	handlerPublic "backend/public/handlers"
 	"context"
@@ -269,32 +270,6 @@ func detailColumns(fields []string) []detailColumn {
 	return cols
 }
 
-// Kursi gratis per airline+konfigurasi (apndix_seatsa). Dibaca setiap request
-// (±500 dokumen kecil) supaya perubahan di Master Data langsung berlaku.
-func seatFreeSet() map[string]bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	set := map[string]bool{}
-	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection("apndix_seatsa")
-	cursor, err := table.Find(ctx, bson.M{})
-	if err == nil {
-		var rows []struct {
-			Airline string `bson:"airlfl"`
-			Config  string `bson:"seatcn"`
-			Seat    string `bson:"seatpx"`
-		}
-		if err = cursor.All(ctx, &rows); err == nil {
-			for _, r := range rows {
-				set[r.Airline+r.Config+r.Seat] = true
-			}
-		}
-	}
-	if err != nil {
-		log.Printf("apndix_seatsa gagal dibaca: %v", err)
-	}
-	return set
-}
-
 func str(row bson.M, key string) string {
 	if v, ok := row[key]; ok && v != nil {
 		return fmt.Sprint(v)
@@ -314,32 +289,12 @@ func number(row bson.M, key string) float64 {
 	return 0
 }
 
-// Status seat assignment, sama dengan aturan format SABDA ICDA lama
-func seatAssign(row bson.M, free map[string]bool) (status, note string) {
-	first, last := str(row, "nmefst"), str(row, "nmelst")
-	switch {
-	case str(row, "isitct") == "CT":
-		return "CLEAR", "CHARTER FLIGHT"
-	case free[str(row, "airlfl")+str(row, "seatcn")+str(row, "seatpx")]:
-		return "CLEAR", "SEAT FREE"
-	case str(row, "seatcn") == "436" || str(row, "seatcn") == "440":
-		return "CLEAR", "WIDE BODY"
-	case strings.Contains(first, "STCR") || strings.Contains(last, "STCR"):
-		return "CLEAR", "STCR"
-	case strings.Contains(str(row, "gpcdae"), "SA"):
-		return "CLEAR", "EMD PRE RESERVED SEAT ASSIGNMENT"
-	case strings.Contains(str(row, "agtdcr"), "OT1"):
-		return "UNCLEAR", "BOOKING BY BOOK CABIN"
-	}
-	return "UNCLEAR", "PRINT HISTORY CHECK-IN"
-}
-
 // Hitung field turunan yang diminta format
 func derive(row bson.M, fields []string, free map[string]bool) {
 	for _, f := range fields {
 		switch f {
 		case "status_sa", "note_sa":
-			status, note := seatAssign(row, free)
+			status, note := fncMnfsmr.SeatAssign(row, free)
 			row["status_sa"], row["note_sa"] = status, note
 		case "excess_baggage":
 			row[f] = number(row, "ftotbt") - number(row, "wtotbt")
@@ -557,7 +512,7 @@ var detailSort = bson.D{{Key: "datefl", Value: 1}, {Key: "prmkey", Value: 1}}
 // Kursi gratis hanya dibaca kalau format memakai status SA
 func detailFree(format modelUser.UserFormats) map[string]bool {
 	if slices.Contains(format.Fields, "status_sa") || slices.Contains(format.Fields, "note_sa") {
-		return seatFreeSet()
+		return fncMnfsmr.SeatFreeSet()
 	}
 	return nil
 }

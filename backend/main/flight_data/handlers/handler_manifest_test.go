@@ -1,7 +1,9 @@
 package handlerFlight
 
 import (
+	fncMnfsmr "backend/main/process/mnfsmr/function"
 	modelUser "backend/main/user/models"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,7 +23,7 @@ func TestInfantAge(t *testing.T) {
 		{"BUKAN", 0, false},
 	}
 	for _, c := range cases {
-		got, ok := infantAge(c.dob, flown)
+		got, ok := fncMnfsmr.InfantAge(c.dob, flown)
 		if ok != c.ok || got != c.want {
 			t.Errorf("infantAge(%s) = %d,%v mau %d,%v", c.dob, got, ok, c.want, c.ok)
 		}
@@ -35,18 +37,22 @@ func TestUserTabs(t *testing.T) {
 	if len(tabs) != 1 || tabs[0].Key != "INFANT" {
 		t.Errorf("role infant: %+v", tabs)
 	}
-	// Surcharge saja tetap membuka tab bagasi; Jeddah/Ticket tidak punya tab
+	// Surcharge punya tab sendiri; Jeddah, Ticket juga punya tab
 	tabs, byTab := userTabs(map[string]modelUser.UserFormats{
 		"SURCHARGE": f("FMT:FLIGHT:MANIFEST:DETAIL:SURCHARGE"),
 		"JEDDAH":    f("FMT:FLIGHT:MANIFEST:DETAIL:JEDDAH"),
 		"TICKET":    f("FMT:FLIGHT:MANIFEST:DETAIL:TICKET"),
 	})
-	if len(tabs) != 1 || tabs[0].Key != "BAGGAGE" || byTab["BAGGAGE"].Key != "FMT:FLIGHT:MANIFEST:DETAIL:SURCHARGE" {
-		t.Errorf("surcharge: %+v", tabs)
+	keys := []string{}
+	for _, t := range tabs {
+		keys = append(keys, t.Key)
+	}
+	if strings.Join(keys, ",") != "TICKET,SURCHARGE,JEDDAH" || byTab["SURCHARGE"].Key != "FMT:FLIGHT:MANIFEST:DETAIL:SURCHARGE" {
+		t.Errorf("surcharge/jeddah/ticket: %v", keys)
 	}
 	// Admin (semua format): overview dulu, semua tab ada
 	all := map[string]modelUser.UserFormats{}
-	for _, n := range []string{"ALL", "INFANT", "PAPER", "BAGGAGE", "WCHR", "IR", "CREW", "ERROR"} {
+	for _, n := range []string{"ALL", "TICKET", "INFANT", "PAPER", "BAGGAGE", "SURCHARGE", "SEATASSIGN", "WCHR", "IR", "CREW", "JEDDAH", "PALL", "ERROR"} {
 		all[n] = f("FMT:FLIGHT:MANIFEST:DETAIL:" + n)
 	}
 	tabs, _ = userTabs(all)

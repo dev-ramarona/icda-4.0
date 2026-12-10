@@ -44,6 +44,7 @@ export function AssetDataTable<T>({
   first,
   rowKey,
   onRowClick,
+  selected,
   action,
   sort,
   empty = "No data found.",
@@ -57,6 +58,8 @@ export function AssetDataTable<T>({
   first?: { title: string; render: (row: T) => ReactNode };
   rowKey: (row: T, index: number) => string;
   onRowClick?: (row: T) => void;
+  // Baris yang sedang dipilih (mis. detailnya sedang dibuka di bawah tabel)
+  selected?: (row: T) => boolean;
   // Tombol aksi sticky kanan (mis. Edit); kosong = tanpa kolom aksi
   action?: { label: string; icon?: LucideIcon; onClick: (row: T) => void };
   sort?: DataSort;
@@ -153,9 +156,20 @@ export function AssetDataTable<T>({
                 <tr
                   key={rowKey(r, i)}
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
-                  className={`duration-200 ${
+                  tabIndex={onRowClick ? 0 : undefined}
+                  onKeyDown={
                     onRowClick
-                      ? "cursor-pointer hover:bg-white/60"
+                      ? (e) => e.key === "Enter" && onRowClick(r)
+                      : undefined
+                  }
+                  aria-selected={selected ? selected(r) : undefined}
+                  className={`duration-200 ${
+                    selected?.(r)
+                      ? "bg-sky-100 shadow-[inset_3px_0_0_var(--color-sky-700)]"
+                      : ""
+                  } ${
+                    onRowClick
+                      ? "cursor-pointer outline-none hover:bg-white/60 focus-visible:bg-white/60"
                       : "hover:bg-white/60"
                   }`}
                 >
@@ -182,7 +196,9 @@ export function AssetDataTable<T>({
           {rows.map((r, i) => (
             <li
               key={rowKey(r, i)}
-              className="rounded-xl bg-slate-100 p-3 ring ring-white"
+              className={`rounded-xl bg-slate-100 p-3 ${
+                selected?.(r) ? "ring-2 ring-sky-700" : "ring ring-white"
+              }`}
             >
               <div
                 role={onRowClick ? "button" : undefined}

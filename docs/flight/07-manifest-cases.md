@@ -1,71 +1,79 @@
 # 07. Manifest: insight per kasus
 
-**Pengguna:** pemeriksa manifest (infant, paper ticket, bagasi, dll.) dan manifest admin.
-**Pertanyaan yang dijawab:** berapa kasus dalam periode ini, di mana terjadinya, dan baris mana yang perlu dicek.
+**Pengguna:** pemeriksa manifest (ticket, infant, paper ticket, bagasi, seat assignment, Jeddah, dll.) dan manifest admin.
+**Pertanyaan yang dijawab:** berapa kasus dalam periode ini, di mana terjadinya, flight mana yang perlu dicek, dan penumpang siapa.
 
 Halaman: `/private/flight/manifest`, satu dari tiga halaman Flight data (**Revenue | Manifest | Cargo**).
-Detail penumpang manifest juga ada di halaman ini. Halaman Revenue sekarang hanya berisi format revenue.
+Detail penumpang manifest juga ada di halaman ini. Halaman Revenue hanya berisi format revenue.
 
 Aturan:
 - **Tanpa uang.** Harga EBT tidak diambil.
-- **Tanpa baseline.** Halaman ini fokus ke kasus dalam rentang tanggal, berakhir di tanggal terakhir data detail:
-  default 30 hari (maks 31), Overview default 7 hari, **Baggage default 3 hari, maks 7 hari** (membaca semua penumpang flown).
-- Filter: rentang tanggal, airline, dan origin. Filter region dari role ikut berlaku.
+- **Tanpa baseline.** Fokus ke kasus dalam rentang tanggal, berakhir di tanggal terakhir data detail.
+  Default 30 hari (Ticket, Baggage, Surcharge, Seat assignment, Booked vs flown, Overview: 7 hari), maksimal 31 hari untuk semua tab.
+- Filter: rentang tanggal, airline, origin. Filter role ikut berlaku.
 
 ## 1. Tab mengikuti format role
-Tab yang tampil = format manifest yang dipegang role user. Filter baris format juga dipasang di query,
-jadi user Infant tidak bisa melihat angka penumpang non-infant.
+Setiap format manifest punya tab insight sendiri. Tab yang tampil = format yang dipegang role user.
 
-| Tab | Dibuka oleh format | Sumber | Kasus |
+| Tab | Format | Kasus (penumpang flown, kecuali disebut lain) | Perlu dicek (merah) |
 |---|---|---|---|
-| Overview | `...:DETAIL:ALL` | `psglst_psgsmr` (penerbangan fisik) | flight & penumpang flown, LF, cancel, penumpang melebihi kursi |
-| Infant | `INFANT` | `psglst_psgdtl` `isitif=INF` | ditandai: umur ≥ 2 tahun saat terbang (dari tanggal lahir di `paxsif`), tanpa tiket infant (`tktnif`) |
-| Paper ticket | `PAPER` | `codels` mengandung `TKT` | per kantor penerbit (`hmeloc`), agen (`agtdie`) |
-| Baggage & EBT | `BAGGAGE` / `SURCHARGE` | semua penumpang flown, dihitung **per PNR** | ditandai: berat > jatah gratis + bagasi berbayar |
-| Wheelchair | `WCHR` | `isitwc=WCHR` | |
-| Irregularity | `IR` | `isitir=IR` | per kode IR (`codeir`) |
+| Overview | `ALL` | `psglst_psgsmr`: flight & penumpang flown, LF, cancel | cancel, penumpang melebihi kursi |
+| Ticket | `TICKET` | status kupon VCR (`statvc`), INVL / EXCH (`isitiv`), transit (`isittx=TX`) | flown tanpa tiket, kupon bukan USED |
+| Infant | `INFANT` | `isitif=INF`, status tiket infant | umur ≥ 2 tahun saat terbang, tanpa tiket infant |
+| Paper ticket | `PAPER` | `codels` berisi `TKT`, per kantor & agen penerbit | |
+| Baggage & EBT | `BAGGAGE` | bagasi **per PNR**, EBT (`gpcdae=BG`) | PNR lebih dari jatah gratis + bayar |
+| Surcharge | `SURCHARGE` | kelebihan bagasi di atas jatah gratis (kg & PNR), yang sudah dibayar | kelebihan yang belum dibayar |
+| Seat assignment | `SEATASSIGN` | aturan `status_sa` (charter, seat free, wide body, STCR, EMD SA, book cabin, print history) | UNCLEAR |
+| Wheelchair | `WCHR` | `isitwc=WCHR`, per bandara tujuan | |
+| Irregularity | `IR` | `isitir=IR`, per kode IR | |
 | Staff & non-rev | `CREW` | `isitnr` STAFF / NONREV | |
-| Data check | `ERROR` | `mnfest=NOT CLEAR` | alasan dari `noterr` |
+| Jeddah | `JEDDAH` | rute VCR (`routvf`) lewat JED, per tour code, infant | tanpa tour code |
+| Booked vs flown | `PALL` | booked bisnis C (`bookdc`) & ekonomi Y (`bookdy`) vs flown | penumpang tidak flown (`isitfl≠F`) |
+| Data check | `ERROR` | `mnfest=NOT CLEAR` (semua baris), alasan dari `noterr` | semua |
 
-Akses: `PMT:FLIGHT:MANIFEST:DETAIL:VIEW` (lihat). Download daftar kasus butuh `PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD`.
+Akses: `PMT:FLIGHT:MANIFEST:DETAIL:VIEW` (lihat), download daftar butuh `PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD`.
 Tidak ada permit baru.
 
-## 2. Isi setiap tab
-1. **Kartu angka.** Angka "perlu dicek" ditampilkan merah kalau lebih dari 0. "Per 100 passengers" dibagi
-   penumpang flown (PDC) di `psglst_psgsmr` dengan filter yang sama.
-2. **Tren harian.** Batang per hari. Kasus yang perlu dicek berwarna merah: bertumpuk kalau satuannya sama,
-   atau garis merah di sumbu kanan (Overview: flight cancel, Baggage: PNR yang tidak bayar).
-3. **Sebaran** (dua panel bertab): rute, bandara asal/tujuan, airline, dan kunci khusus tab
-   (status tiket infant, kantor penerbit, kode IR, alasan NOT CLEAR). Klik bandara/airline = filter.
-4. **Daftar kasus** (read-only, maksimal 500 baris di layar). Yang perlu dicek tampil paling atas.
-   Download CSV berisi semua baris.
+**Filter format & role.** Summary menghitung kasus tab itu saja, jadi filter format yang mendefinisikan tab
+(mis. `isitif in INF` di format Infant) sudah terpenuhi. Filter role/format lain hanya boleh memakai field kunci
+flight (`airlfl`, `depart`, `provnc`, `routfl`, `flnbfl`, `airtyp`, `seatcn`, `datefl`, `mnthfl`, `ndayfl`, `timefl`, `prmkey`).
+Filter di field lain ditolak (403) dengan pesan supaya admin memperbaiki role/format, bukan diabaikan diam-diam.
 
-## 3. Bagasi: kenapa per PNR
+## 2. Sumber: summary per flight
+Semua tab kecuali Overview membaca **`mnfest_mnfsmr`** (satu dokumen per flight per hari), bukan jutaan baris
+`psglst_psgdtl`. Cara membangun dan field-nya: [08-manifest-summary.md](08-manifest-summary.md).
+Akibatnya semua tab cepat untuk 31 hari, termasuk Baggage (sebelumnya dibatasi 7 hari).
+
+- Di bawah periode tampil **"Data as of …"** = waktu rebuild summary terbaru di rentang itu.
+- Kalau ada tanggal di rentang yang summary-nya belum dibangun, tampil peringatan kuning berisi tanggalnya.
+  Rebuild di Process › Passenger list › Manifest summary.
+
+## 3. Isi setiap tab
+1. **Kartu angka.** "Perlu dicek" merah kalau lebih dari 0. "Per 100 passengers" dibagi penumpang flown di summary
+   dengan filter yang sama.
+2. **Tren harian.** Batang per hari. Yang perlu dicek merah: bertumpuk kalau bagian dari nilai yang sama,
+   atau garis merah di sumbu kanan (Overview, Baggage, Surcharge, Booked vs flown).
+3. **Sebaran** (dua panel bertab): daftar khusus tab (status kupon, status tiket infant, kantor/agen, kode IR,
+   tour code, alasan seat/NOT CLEAR), lalu rute, departure, airline. Klik departure/airline = filter.
+4. **Daftar flight** yang punya kasus. Yang perlu dicek tampil paling atas. Maksimal 500 baris di layar,
+   download CSV berisi semua flight.
+5. **Klik flight = daftar penumpangnya** di panel bawah tabel (baris terpilih ditandai biru). Dibaca langsung dari
+   `psglst_psgdtl` lewat index flight, jadi selalu data terbaru. Yang perlu dicek tampil paling atas.
+   Baggage & Surcharge ditampilkan per PNR.
+
+## 4. Bagasi: kenapa per PNR
 `qtotbt`, `wtotbt`, `ftotbt`, `ptotbt` di data lama adalah **total per PNR per flight** yang diulang di setiap
 penumpang PNR itu. Dicek 2026-12-04: dari 642 PNR berpenumpang lebih dari satu, 100% nilainya sama dalam satu PNR
-dan sama dengan jumlah `wghtbt` penumpangnya. Karena itu backend mengelompokkan per
-(tanggal, airline, nomor flight, asal, PNR) lalu mengambil nilai total **sekali** (`$max`).
+dan sama dengan jumlah `wghtbt` penumpangnya. Karena itu summary mengelompokkan per PNR di dalam flight dan
+mengambil nilai total **sekali** (maksimum).
 
 - Jatah gratis = `ftotbt`, berbayar = `ptotbt`, berat = `wtotbt`, koli = `qtotbt`.
+- Kelebihan (surcharge) = `wtotbt − ftotbt` > 0.
 - Tidak bayar = `wtotbt − (ftotbt + ptotbt)` > 0.
 - EBT = EMD dengan `gpcdae = "BG"`: jumlah dan berat (`wgbgae`), tanpa harga (`fareae`).
+- Nilai rupiah surcharge belum ada: rumus kolom "Surcharge bag" lama tidak ikut di kode yang dikirim.
 
-## 4. Performa
-Saat backend start, index berikut dibuat di `psglst_psgdtl` (di belakang, sekali): `{isitif, datefl}`,
-`{isitwc, datefl}`, `{isitir, datefl}`, `{isitnr, datefl}`, `{mnfest, datefl}`, `{codels, datefl}`.
-Ini hanya menambah index: struktur data dan web lama tidak berubah.
-Kasus jarang dibaca ke memori (batas 200.000 baris per permintaan). Kalau lebih, user diminta memperkecil rentang.
-Query memakai index kasus (hint); kalau index belum ada, query diulang tanpa hint.
-
-**Paper ticket:** `codels` berisi daftar kode yang digabung (`F|CM|TKT`, `M|WB|ET|ETI`), dan TKT bisa di posisi mana saja.
-Regex langsung membaca seluruh index: di 34 juta baris itu lewat 1 menit. Karena itu backend mengambil dulu
-nilai `codels` unik (DISTINCT_SCAN, hanya ribuan key), menyaring yang mengandung TKT di Go, lalu mencari dengan `$in`.
-Di data dummy (30 hari) waktunya turun dari 2,7 detik menjadi 151 ms.
-
-**Baggage:** dikelompokkan per PNR lalu semua hitungan (total, per hari, sebaran, kasus) dilakukan di Mongo dengan
-`$facet`, jadi yang dikirim ke backend hanya hasil ringkas, bukan ratusan ribu PNR.
-Data dummy, 7 hari (~126 ribu penumpang): 2,1 detik. Download menampilkan maksimal 20.000 kasus terbesar.
-
-## 5. Menyusul
-Status pemeriksaan per kasus (Open / Follow up / Clear + catatan), update di layar, dan upload sekaligus.
-Status akan disimpan di koleksi baru, bukan di `psglst_psgdtl`.
+## 5. Pemeriksaan kasus
+Tab Surcharge: kupon **Suspect** (berat bagasi penumpang > koli × 32 kg) diperiksa per kupon (NC / P / C),
+admin mengisi kolom sheet, station mengirim settlement + bukti. Lihat [09-manifest-check.md](09-manifest-check.md).
+Tab lain menyusul dengan alur yang sama.

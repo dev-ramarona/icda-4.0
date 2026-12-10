@@ -26,6 +26,10 @@ export const PermitFlight = {
   aggregatesDownload: "PMT:FLIGHT:REVENUE:AGGREGATES:DOWNLOAD",
   revenueDetailDownload: "PMT:FLIGHT:REVENUE:DETAIL:DOWNLOAD",
   manifestDetailDownload: "PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD",
+  // Pemeriksaan kasus manifest per kupon: admin manifest (isi kolom admin,
+  // tetapkan Clear / Not clear) dan staff station (settlement + bukti)
+  manifestCheckReview: "PMT:FLIGHT:MANIFEST:CHECK:REVIEW",
+  manifestCheckSubmit: "PMT:FLIGHT:MANIFEST:CHECK:SUBMIT",
 };
 
 // Permit halaman Cargo (sub CARGO)
@@ -33,4 +37,10 @@ export const PermitCargo = {
   insight: "PMT:FLIGHT:CARGO:INSIGHT:VIEW",
   aggregates: "PMT:FLIGHT:CARGO:AGGREGATES:VIEW",
   aggregatesDownload: "PMT:FLIGHT:CARGO:AGGREGATES:DOWNLOAD",
+};
+
+// Permit modul Process
+export const PermitProcess = {
+  psglstView: "PMT:PROCESS:PSGLST:DATA:VIEW",
+  psglstRun: "PMT:PROCESS:PSGLST:DATA:CREATE",
 };
