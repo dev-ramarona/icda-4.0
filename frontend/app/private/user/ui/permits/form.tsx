@@ -1,5 +1,12 @@
 import { AssetInput, AssetSelect } from "@/assets/input";
 import {
+  STRIP_ACCESS_KEY,
+  STRIP_ACCESS_SEGMENT,
+  STRIP_ENDPOINT,
+  toAccessKey,
+  toEndpoint,
+} from "@/lib/format";
+import {
   ActivitySquare,
   GitBranchPlus,
   KeyRound,
@@ -88,6 +95,8 @@ export default function FormPermits({
             className="h-7 w-full"
             titleHide={true}
             queryKey="key"
+            stripChars={STRIP_ACCESS_KEY}
+            actionInput={toAccessKey}
             typeData="text"
             queryVal={actionData?.key}
             readOnly={true}
@@ -132,6 +141,8 @@ export default function FormPermits({
           className="h-7 w-full"
           titleHide={true}
           queryKey="module"
+          stripChars={STRIP_ACCESS_SEGMENT}
+          actionInput={toAccessKey}
           titleInput="e.g DETAIL / INSIGHT / AGGREGATES / DATA"
           typeData="text"
           queryVal={actionData?.module}
@@ -146,6 +157,8 @@ export default function FormPermits({
           className="h-7 w-full"
           titleHide={true}
           queryKey="permit_action"
+          stripChars={STRIP_ACCESS_SEGMENT}
+          actionInput={toAccessKey}
           titleInput="e.g VIEW / DOWNLOAD / CREATE / UPDATE"
           typeData="text"
           queryVal={actionData?.action}
@@ -186,6 +199,8 @@ export default function FormPermits({
           className="h-7 w-full"
           titleHide={true}
           queryKey="endpoint"
+          stripChars={STRIP_ENDPOINT}
+          actionInput={toEndpoint}
           titleInput="Backend route, e.g /icda/v1/flight/revenue-insight"
           typeData="text"
           queryVal={actionData?.endpoint}

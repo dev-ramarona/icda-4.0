@@ -1,5 +1,11 @@
 "use client";
 import { AssetInput, AssetSelect } from "@/assets/input";
+import {
+  STRIP_ACCESS_KEY,
+  STRIP_ACCESS_NAME,
+  STRIP_ACCESS_SEGMENT,
+  toAccessKey,
+} from "@/lib/format";
 import AssetButton from "@/assets/button";
 import {
   ChangeEvent,
@@ -110,6 +116,8 @@ export default function FormFormats({
             className="h-7 w-full"
             titleHide={true}
             queryKey="format_name"
+            stripChars={STRIP_ACCESS_NAME}
+            actionInput={toAccessKey}
             titleInput="Last key segment, e.g INFANT → FMT:FLIGHT:MANIFEST:DETAIL:INFANT"
             typeData="text"
           >
@@ -123,6 +131,8 @@ export default function FormFormats({
             className="h-7 w-full"
             titleHide={true}
             queryKey="key"
+            stripChars={STRIP_ACCESS_KEY}
+            actionInput={toAccessKey}
             typeData="text"
             queryVal={actionData?.key}
             readOnly={true}
@@ -179,6 +189,8 @@ export default function FormFormats({
             className="h-7 w-full"
             titleHide={true}
             queryKey="module"
+            stripChars={STRIP_ACCESS_SEGMENT}
+            actionInput={toAccessKey}
             titleInput="e.g DETAIL / AGGREGATES"
             typeData="text"
             queryVal={actionData?.module}

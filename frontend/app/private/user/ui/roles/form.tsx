@@ -1,5 +1,6 @@
 "use client";
 import { AssetInput, AssetSelect } from "@/assets/input";
+import { STRIP_ACCESS_KEY, toAccessKey } from "@/lib/format";
 import {
   ActivitySquare,
   Heading,
@@ -106,6 +107,8 @@ export default function FormRoles({
           className="h-7 w-full"
           titleHide={true}
           queryKey="key"
+          stripChars={STRIP_ACCESS_KEY}
+          actionInput={toAccessKey}
           titleInput="RLE:(MODUL):(REGION):(AKSES):(EDIT) e.g RLE:REVENUE:JAWA:VIEW:NONE"
           typeData="text"
           queryVal={actionData?.key}

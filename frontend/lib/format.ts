@@ -40,3 +40,16 @@ export function LibFormatPercent(
 //     maximumFractionDigits: 0,
 //   }).format(number);
 // }
+
+// Karakter yang boleh diketik di form akses, sama dengan validasi backend
+// (handler_user.go). Huruf otomatis jadi besar lewat toAccessKey.
+// Key role/format/permit: RLE:MANIFEST-MASTER:ALL:DOWNLOAD:ALL
+export const STRIP_ACCESS_KEY = /[^A-Za-z0-9:-]/g;
+// Nama format / segmen key role: huruf, angka, "-" (mis. FAREBASE-TAXES)
+export const STRIP_ACCESS_NAME = /[^A-Za-z0-9-]/g;
+// Segmen module / action permit: huruf & angka saja
+export const STRIP_ACCESS_SEGMENT = /[^A-Za-z0-9]/g;
+// Endpoint backend: /icda/v1/flight/manifest/check/file/:id (huruf kecil)
+export const STRIP_ENDPOINT = /[^A-Za-z0-9/_:-]/g;
+export const toAccessKey = (s: string) => s.toUpperCase();
+export const toEndpoint = (s: string) => s.toLowerCase();
