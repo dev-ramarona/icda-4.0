@@ -4,6 +4,7 @@ import AssetForm from "@/assets/form";
 import { accountsType } from "../../models/model";
 import { actionState, ActionAccount } from "../../handlers/action";
 import { AssetInput, AssetSelect } from "@/assets/input";
+import { STRIP_FREE_TEXT } from "@/lib/format";
 import {
   ActivitySquare,
   AtSign,
@@ -114,6 +115,7 @@ export default function FormAccounts({
           className="h-7 w-full"
           titleHide={true}
           queryKey="namefull"
+          stripChars={STRIP_FREE_TEXT}
           titleInput="e.g John Doe"
           typeData="text"
           queryVal={actionData?.namefull}

@@ -1371,9 +1371,14 @@ function CaseDialog({
                 </div>
               </div>
             )}
-            {!r.can_submit && !r.can_edit && r.status !== "C" && (
-              <p className="text-xs text-slate-500">
-                The station can answer after the admin fills SIGN.
+            {/* Kenapa form settlement & upload file tidak tampil */}
+            {!r.can_submit && r.status !== "C" && (
+              <p className="rounded-lg bg-amber-50 px-2.5 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
+                {!r.station
+                  ? "The settlement and supporting files are filled by the station after SIGN is filled (STATION = first 3 letters of SIGN)."
+                  : r.can_edit
+                    ? `The settlement and supporting files are sent by station ${r.station} (role with permit CHECK:SUBMIT). You review them here.`
+                    : "Your role cannot send a settlement for this coupon."}
               </p>
             )}
           </section>

@@ -5,6 +5,7 @@ import {
   STRIP_ACCESS_NAME,
   STRIP_ACCESS_SEGMENT,
   toAccessKey,
+  STRIP_FREE_TEXT,
 } from "@/lib/format";
 import AssetButton from "@/assets/button";
 import {
@@ -147,6 +148,7 @@ export default function FormFormats({
           className="h-7 w-full"
           titleHide={true}
           queryKey="title"
+          stripChars={STRIP_FREE_TEXT}
           titleInput="e.g Revenue report"
           typeData="text"
           queryVal={actionData?.title}
@@ -160,6 +162,7 @@ export default function FormFormats({
           className="h-7 w-full"
           titleHide={true}
           queryKey="description"
+          stripChars={STRIP_FREE_TEXT}
           titleInput="Which data and columns this format shows"
           typeData="text"
           queryVal={actionData?.description}

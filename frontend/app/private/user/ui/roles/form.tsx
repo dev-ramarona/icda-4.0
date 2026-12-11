@@ -1,6 +1,6 @@
 "use client";
 import { AssetInput, AssetSelect } from "@/assets/input";
-import { STRIP_ACCESS_KEY, toAccessKey } from "@/lib/format";
+import { STRIP_ACCESS_KEY, toAccessKey, STRIP_FREE_TEXT } from "@/lib/format";
 import {
   ActivitySquare,
   Heading,
@@ -123,6 +123,7 @@ export default function FormRoles({
           className="h-7 w-full"
           titleHide={true}
           queryKey="title"
+          stripChars={STRIP_FREE_TEXT}
           titleInput="e.g Revenue Jawa"
           typeData="text"
           queryVal={actionData?.title}
@@ -136,6 +137,7 @@ export default function FormRoles({
           className="h-7 w-full"
           titleHide={true}
           queryKey="description"
+          stripChars={STRIP_FREE_TEXT}
           titleInput="What this role can do"
           typeData="text"
           queryVal={actionData?.description}

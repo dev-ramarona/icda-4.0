@@ -53,3 +53,7 @@ export const STRIP_ACCESS_SEGMENT = /[^A-Za-z0-9]/g;
 export const STRIP_ENDPOINT = /[^A-Za-z0-9/_:-]/g;
 export const toAccessKey = (s: string) => s.toUpperCase();
 export const toEndpoint = (s: string) => s.toLowerCase();
+
+// Teks bebas (title, description, nama lengkap): semua karakter boleh
+// (tanda baca, + · ( ) , ' dsb.) kecuali < > dan karakter kontrol
+export const STRIP_FREE_TEXT = /[<>\p{Cc}]/gu;

@@ -5,6 +5,7 @@ import {
   STRIP_ENDPOINT,
   toAccessKey,
   toEndpoint,
+  STRIP_FREE_TEXT,
 } from "@/lib/format";
 import {
   ActivitySquare,
@@ -173,6 +174,7 @@ export default function FormPermits({
           className="h-7 w-full"
           titleHide={true}
           queryKey="title"
+          stripChars={STRIP_FREE_TEXT}
           titleInput="e.g View Revenue Insight"
           typeData="text"
           queryVal={actionData?.title}
@@ -186,6 +188,7 @@ export default function FormPermits({
           className="h-7 w-full"
           titleHide={true}
           queryKey="description"
+          stripChars={STRIP_FREE_TEXT}
           titleInput="What this permit allows"
           typeData="text"
           queryVal={actionData?.description}
