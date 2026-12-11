@@ -1,4 +1,31 @@
+"use client";
+
+// Skala lapisan (z-index) seluruh web, dari bawah ke atas:
+//   konten / kolom tabel sticky  0-10
+//   bar filter sticky            20   (AssetStickyBar)
+//   popover / dropdown           30
+//   pil header saat scroll       40
+//   loader halaman               45   (AssetLoading, dirender ke <body>)
+//   navbar                       50
+//   dialog / drawer / form modal 60
+// Loader dirender lewat portal ke <body>: kalau di dalam kontainer yang
+// diredupkan (opacity) z-index-nya terkurung dan bisa tertutup elemen lain.
+
 import AssetButton from "@/assets/button";
+import { AssetPortal } from "@/assets/portal";
+
+function Dots() {
+  const items = ["dark", "danger", "dark"] as const;
+  return items.map((color, i) => (
+    <div key={i} className="wave" style={{ animationDelay: `${-i * 0.2}s` }}>
+      <AssetButton className="aspect-square w-10" color={color} />
+    </div>
+  ));
+}
+
+// Loader tengah layar. Tidak menangkap klik: bagian yang sedang dimuat
+// diredupkan + pointer-events-none oleh pemanggil, kontrol lain tetap bisa
+// dipakai (mis. ganti filter lagi).
 export function AssetLoading({
   show,
   size,
@@ -8,26 +35,24 @@ export function AssetLoading({
 }) {
   const sizeClass =
     size === "sm" ? "scale-75" : size === "md" ? "scale-100" : "scale-125";
-  const items = ["dark", "danger", "dark"] as const;
   return (
-    <div
-      className={`fixed top-0 left-0 z-30 flex h-screen w-screen items-center justify-center gap-2 overflow-hidden ${
-        !show && "pointer-events-none opacity-0 select-none"
-      } duration-300 ease-in-out ${sizeClass}`}
-    >
-      {items.map((color, i) => (
-        <div
-          key={i}
-          className="wave"
-          style={{ animationDelay: `${-i * 0.2}s` }}
-        >
-          <AssetButton className={`aspect-square w-10`} color={color} />
-        </div>
-      ))}
-    </div>
+    <AssetPortal>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-hidden={!show}
+        className={`pointer-events-none fixed inset-0 z-45 flex items-center justify-center gap-2 overflow-hidden duration-300 ease-in-out select-none ${
+          show ? "opacity-100" : "opacity-0"
+        } ${sizeClass}`}
+      >
+        <Dots />
+        {show && <span className="sr-only">Loading</span>}
+      </div>
+    </AssetPortal>
   );
 }
 
+// Loader di dalam satu kotak (parent harus relative)
 export function AssetLoadingMini({
   show,
   size,
@@ -35,24 +60,39 @@ export function AssetLoadingMini({
   show: boolean;
   size?: "sm" | "md" | "lg";
 }) {
-  const sizeClass =
-    size === "sm" ? "scale-75" : size === "md" ? "scale-100" : "scale-100";
-  const items = ["dark", "danger", "dark"] as const;
+  const sizeClass = size === "sm" ? "scale-75" : "scale-100";
   return (
     <div
-      className={`absolute top-0 left-0 z-30 flex h-full w-full items-center justify-center gap-2 overflow-hidden ${
-        !show && "pointer-events-none opacity-0 select-none"
-      } duration-300 ease-in-out ${sizeClass}`}
+      aria-hidden={!show}
+      className={`pointer-events-none absolute inset-0 z-30 flex items-center justify-center gap-2 overflow-hidden duration-300 ease-in-out select-none ${
+        show ? "opacity-100" : "opacity-0"
+      } ${sizeClass}`}
     >
-      {items.map((color, i) => (
-        <div
-          key={i}
-          className="wave"
-          style={{ animationDelay: `${-i * 0.2}s` }}
-        >
-          <AssetButton className={`aspect-square w-10`} color={color} />
-        </div>
-      ))}
+      <Dots />
     </div>
+  );
+}
+
+// Bagian yang sedang dimuat: diredupkan + tidak bisa diklik, loader di
+// tengah layar (di luar bagian yang diredupkan)
+export function AssetBusy({
+  busy,
+  children,
+  className = "",
+}: {
+  busy: boolean;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <>
+      <AssetLoading show={busy} size="sm" />
+      <div
+        aria-busy={busy}
+        className={`duration-200 ${busy ? "pointer-events-none opacity-50" : ""} ${className}`}
+      >
+        {children}
+      </div>
+    </>
   );
 }

@@ -2,6 +2,7 @@
 import { actionState } from "@/app/private/user/handlers/action";
 import { AnimatePresence, motion } from "motion/react";
 import { SetStateAction, useEffect, useRef } from "react";
+import { AssetPortal } from "./portal";
 
 export default function AssetForm<T>({
   className,
@@ -42,31 +43,34 @@ export default function AssetForm<T>({
       document.removeEventListener("mousedown", closeClicko);
     };
   }, []);
+  // Dirender ke <body> supaya tidak terkurung lapisan (z-index) induknya
   return (
-    <div
-      className={`fixed top-0 left-0 z-40 flex h-screen w-screen items-center justify-center bg-black/20 backdrop-blur-xs ${
-        actionData ? "opacity-100" : "pointer-events-none opacity-0"
-      } duration-300 ease-in-out`}
-    >
-      <AnimatePresence>
-        <motion.form
-          layout
-          className={`grid h-fit w-5/6 gap-3 rounded-xl bg-slate-100 p-3 md:max-w-160 ${
-            !actionData ? "translate-x-10" : ""
-          } ${className ?? ""}`}
-          action={actionForm}
-          onChange={responseReset}
-          ref={divref}
-          transition={{
-            layout: {
-              duration: 0.3,
-              ease: "easeInOut",
-            },
-          }}
-        >
-          {children}
-        </motion.form>
-      </AnimatePresence>
-    </div>
+    <AssetPortal>
+      <div
+        className={`fixed top-0 left-0 z-60 flex h-screen w-screen items-center justify-center bg-black/20 backdrop-blur-xs ${
+          actionData ? "opacity-100" : "pointer-events-none opacity-0"
+        } duration-300 ease-in-out`}
+      >
+        <AnimatePresence>
+          <motion.form
+            layout
+            className={`grid h-fit w-5/6 gap-3 rounded-xl bg-slate-100 p-3 md:max-w-160 ${
+              !actionData ? "translate-x-10" : ""
+            } ${className ?? ""}`}
+            action={actionForm}
+            onChange={responseReset}
+            ref={divref}
+            transition={{
+              layout: {
+                duration: 0.3,
+                ease: "easeInOut",
+              },
+            }}
+          >
+            {children}
+          </motion.form>
+        </AnimatePresence>
+      </div>
+    </AssetPortal>
   );
 }

@@ -4,8 +4,10 @@ export type ManifestQuery = {
   // OVERVIEW | TICKET | INFANT | PAPER | BAGGAGE | SURCHARGE | SEATASSIGN |
   // WCHR | IR | CREW | JEDDAH | BOOKED | DATACHECK
   tab?: string;
-  ds?: string; // tanggal awal yyyy-mm-dd
-  de?: string; // tanggal akhir yyyy-mm-dd
+  d?: string; // tanggal akhir dipilih (URL), yyyy-mm-dd
+  pd?: string; // periode: day | 7d | 30d | month | all
+  ds?: string; // tanggal awal yyyy-mm-dd (dihitung dari d + pd)
+  de?: string; // tanggal akhir yyyy-mm-dd (= d)
   al?: string; // airline (koma)
   og?: string; // origin / departure (koma)
 };
@@ -21,6 +23,8 @@ export type ManifestOptions = {
   tabs: ManifestTab[];
   first_date: number; // yymmdd data detail pertama
   last_date: number; // yymmdd data detail terakhir
+  airlines: string[]; // pilihan filter (dari summary per flight)
+  departures: string[];
   max_days: number;
 };
 

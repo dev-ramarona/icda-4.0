@@ -11,7 +11,7 @@ import AssetPagination from "@/assets/pagination";
 import { AssetDataTable } from "@/assets/table";
 import { AssetCreateButton, AssetToolbar } from "@/assets/toolbar";
 import { HandleQueryReplace } from "@/lib/query";
-import { AssetLoading } from "@/assets/loading";
+import { AssetBusy } from "@/assets/loading";
 import { ReactNode, useState } from "react";
 import { filtersType, queryUserType } from "../../models/model";
 import { USER_TABS, UserTab } from "./tabs";
@@ -59,79 +59,80 @@ export default function ManageShell<T extends object>({
 
   return (
     <AssetLayoutGrid label={meta.title}>
-      <AssetLoading show={waiting} size="sm" />
-      {renderForm(form, formSet)}
+      <AssetBusy busy={waiting} className="flex flex-col gap-3">
+        {renderForm(form, formSet)}
 
-      <AssetToolbar
-        search={{
-          value: querys.search ?? "",
-          placeholder: meta.placeholder,
-          onSearch: (v) => replace({ search: v, page: "" }),
-        }}
-        chips={
-          querys.issue
-            ? [
-                {
-                  key: "issue",
-                  label: `Showing only ${meta.title.toLowerCase()}: ${meta.issue}`,
-                  onRemove: () => replace({ issue: "", page: "" }),
-                },
-              ]
-            : []
-        }
-        actions={
-          <>
-            {canCreate && (
-              <AssetCreateButton
-                label={`Create ${meta.single}`}
-                onClick={() => formSet({ ...blank })}
-              />
-            )}
-            {canDownload && (
-              <AssetDownload
-                target={`user-${meta.sub.toLowerCase()}`}
-                params={{ search: querys.search }}
-              />
-            )}
-          </>
-        }
-      />
+        <AssetToolbar
+          search={{
+            value: querys.search ?? "",
+            placeholder: meta.placeholder,
+            onSearch: (v) => replace({ search: v, page: "" }),
+          }}
+          chips={
+            querys.issue
+              ? [
+                  {
+                    key: "issue",
+                    label: `Showing only ${meta.title.toLowerCase()}: ${meta.issue}`,
+                    onRemove: () => replace({ issue: "", page: "" }),
+                  },
+                ]
+              : []
+          }
+          actions={
+            <>
+              {canCreate && (
+                <AssetCreateButton
+                  label={`Create ${meta.single}`}
+                  onClick={() => formSet({ ...blank })}
+                />
+              )}
+              {canDownload && (
+                <AssetDownload
+                  target={`user-${meta.sub.toLowerCase()}`}
+                  params={{ search: querys.search }}
+                />
+              )}
+            </>
+          }
+        />
 
-      <AssetDataTable
-        rows={rows}
-        rowKey={(r, i) => String(value(r, firstKey) ?? i)}
-        empty={error || `No ${meta.title.toLowerCase()} found.`}
-        height="max-h-120"
-        first={{
-          title: firstKey,
-          render: (r) => String(value(r, firstKey) ?? ""),
-        }}
-        columns={keys.map((k) => ({
-          key: k,
-          title: k,
-          render: (r: T) =>
-            k === "filters" && Array.isArray(value(r, k)) ? (
-              <FilterChips filters={value(r, k) as filtersType[]} />
-            ) : (
-              <AssetCell name={k} value={value(r, k)} />
-            ),
-        }))}
-        action={
-          canUpdate
-            ? {
-                label: "Edit",
-                onClick: (r) => formSet(toEdit ? toEdit(r) : r),
-              }
-            : undefined
-        }
-      />
+        <AssetDataTable
+          rows={rows}
+          rowKey={(r, i) => String(value(r, firstKey) ?? i)}
+          empty={error || `No ${meta.title.toLowerCase()} found.`}
+          height="max-h-120"
+          first={{
+            title: firstKey,
+            render: (r) => String(value(r, firstKey) ?? ""),
+          }}
+          columns={keys.map((k) => ({
+            key: k,
+            title: k,
+            render: (r: T) =>
+              k === "filters" && Array.isArray(value(r, k)) ? (
+                <FilterChips filters={value(r, k) as filtersType[]} />
+              ) : (
+                <AssetCell name={k} value={value(r, k)} />
+              ),
+          }))}
+          action={
+            canUpdate
+              ? {
+                  label: "Edit",
+                  onClick: (r) => formSet(toEdit ? toEdit(r) : r),
+                }
+              : undefined
+          }
+        />
 
-      <AssetPagination
-        currentPage={querys.page || 1}
-        limit={querys.limit || 10}
-        total={total}
-        queryKey="page"
-      />
+        <AssetPagination
+          currentPage={querys.page || 1}
+          limit={querys.limit || 10}
+          total={total}
+          queryKey="page"
+        />
+      </AssetBusy>
     </AssetLayoutGrid>
   );
 }

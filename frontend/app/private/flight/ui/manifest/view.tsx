@@ -8,12 +8,12 @@
 import { AssetDownload } from "@/assets/download";
 import AssetKpi from "@/assets/kpi";
 import { AssetLayoutFix } from "@/assets/layout";
-import { AssetLoading } from "@/assets/loading";
+import { AssetBusy, AssetLoadingMini } from "@/assets/loading";
 import { AssetPanel, AssetTabbedList } from "@/assets/panel";
 import { AssetDataTable } from "@/assets/table";
 import { GRADIENT, SERIES } from "@/lib/kpi";
 import { HandleQueryReplace } from "@/lib/query";
-import { CalendarDays, Plane, PlaneTakeoff, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   Bar,
@@ -35,7 +35,15 @@ import {
 } from "../../models/manifest";
 import { CheckSection } from "./check";
 import { ChartGradients, ChartTooltip } from "../revenue/parts";
-import { fmtDate, fmtDayMonth, ymdToDate } from "../revenue/lib";
+import {
+  fmtDate,
+  fmtDayMonth,
+  isoToDate,
+  mondayOf,
+  ymdToDate,
+} from "../revenue/lib";
+import FlightFilterBar from "../filter/filterbar";
+import { fmtPeriod, periodsFor } from "./period";
 
 const nf = (digits = 0) =>
   new Intl.NumberFormat("en-US", { maximumFractionDigits: digits });
@@ -86,6 +94,8 @@ export default function ManifestView({
   error,
   firstDate,
   lastDate,
+  airlines,
+  departures,
   canDownload,
   canReview,
   canSubmit,
@@ -96,6 +106,8 @@ export default function ManifestView({
   error?: string;
   firstDate: number;
   lastDate: number;
+  airlines: string[];
+  departures: string[];
   canDownload: boolean;
   canReview: boolean; // admin manifest: isi kolom admin, Clear / Not clear
   canSubmit: boolean; // staff station: settlement + bukti
@@ -108,16 +120,19 @@ export default function ManifestView({
   const openTab = (key: string) => {
     if (key === shownTab) return;
     nextTabSet(key);
-    // Ganti tab = rentang tanggal kembali ke default tab itu
-    replace({ tab: key, ds: null, de: null });
+    // Tanggal & periode tetap; periode yang tidak ada di tab baru (All di
+    // Overview) kembali ke default tab itu di server
+    replace({ tab: key });
   };
+  const start = isoToDate(query.ds);
+  const end = isoToDate(query.de);
 
   return (
-    <div className="flex flex-col gap-3 p-3">
+    <div className="flex flex-col gap-3 pb-3">
       {/* Tab kasus */}
       {tabs.length > 1 && (
         <nav
-          className="mx-auto flex w-fit flex-wrap justify-center gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
+          className="mx-3 flex flex-wrap justify-center gap-0.5 self-center rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
           aria-label="Manifest cases"
         >
           {tabs.map((t) => (
@@ -126,7 +141,7 @@ export default function ManifestView({
               type="button"
               onClick={() => openTab(t.key)}
               aria-current={t.key === shownTab ? "page" : undefined}
-              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap duration-200 ${
+              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap duration-200 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none ${
                 t.key === shownTab
                   ? "bg-sky-800 text-white"
                   : "text-slate-600 hover:bg-slate-100"
@@ -138,19 +153,21 @@ export default function ManifestView({
         </nav>
       )}
 
-      <Filters
-        query={query}
-        maxDays={tabs.find((t) => t.key === query.tab)?.max_days ?? 31}
-        firstDate={firstDate}
-        lastDate={lastDate}
-        onChange={(p) => replace(p)}
+      {/* Filter sama dengan Revenue (tanpa region) + periode */}
+      <FlightFilterBar
+        key={`${query.tab}|${query.d}|${query.pd}|${query.al}|${query.og}`}
+        options={{ airlines, departures, min: firstDate, max: lastDate }}
+        date={query.d}
+        airline={query.al}
+        origin={query.og}
+        period={query.pd}
+        periods={periodsFor(query.tab)}
+        rangeLabel={start && end ? fmtPeriod(start, end) : undefined}
+        pending={waiting}
+        onApply={(p) => replace({ ...p, rg: null, ds: null, de: null })}
       />
 
-      <div
-        aria-busy={waiting}
-        className={`relative flex flex-col gap-3 duration-300 ${waiting ? "pointer-events-none opacity-50" : ""}`}
-      >
-        <AssetLoading show={waiting} size="sm" />
+      <AssetBusy busy={waiting} className="flex flex-col gap-3 px-3">
         {error || !data ? (
           <div className="flex h-40 items-center justify-center rounded-xl bg-slate-100 text-slate-500 ring ring-white">
             {error ?? "Manifest insight not available"}
@@ -165,144 +182,8 @@ export default function ManifestView({
             onFilter={(p) => replace(p)}
           />
         )}
-      </div>
+      </AssetBusy>
     </div>
-  );
-}
-
-// ------------------------------------------------------------
-// Filter: rentang tanggal, airline, origin
-// ------------------------------------------------------------
-
-function Filters({
-  query,
-  maxDays,
-  firstDate,
-  lastDate,
-  onChange,
-}: {
-  query: Required<ManifestQuery>;
-  maxDays: number;
-  firstDate: number;
-  lastDate: number;
-  onChange: (p: Record<string, string | null>) => void;
-}) {
-  const iso = (v: number) =>
-    v ? ymdToDate(v).toISOString().slice(0, 10) : undefined;
-  return (
-    <AssetLayoutFix className="h-fit w-full">
-      <div className="flex flex-wrap items-end gap-3">
-        <DateBox
-          label="From"
-          value={query.ds}
-          min={iso(firstDate)}
-          max={iso(lastDate)}
-          onChange={(v) => onChange({ ds: v })}
-        />
-        <DateBox
-          label="To"
-          value={query.de}
-          min={iso(firstDate)}
-          max={iso(lastDate)}
-          onChange={(v) => onChange({ de: v })}
-        />
-        <CodeBox
-          label="Airline"
-          placeholder="e.g JT,ID"
-          value={query.al}
-          icon={<Plane className="h-4 w-4" />}
-          onApply={(v) => onChange({ al: v || null })}
-        />
-        <CodeBox
-          label="Origin"
-          placeholder="e.g CGK"
-          value={query.og}
-          icon={<PlaneTakeoff className="h-4 w-4" />}
-          onApply={(v) => onChange({ og: v || null })}
-        />
-        <p className="pb-1.5 text-xs text-slate-500">
-          Up to {maxDays} days. Data available until{" "}
-          {lastDate ? fmtDate(ymdToDate(lastDate)) : "-"}.
-        </p>
-      </div>
-    </AssetLayoutFix>
-  );
-}
-
-function DateBox({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  min?: string;
-  max?: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-      {label}
-      <span className="flex h-8 items-center gap-2 rounded-lg bg-white px-2.5 ring ring-slate-200">
-        <CalendarDays className="h-4 w-4 text-slate-400" aria-hidden="true" />
-        <input
-          type="date"
-          className="cursor-pointer bg-transparent text-sm font-medium text-slate-800 outline-none"
-          value={value}
-          min={min}
-          max={max}
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-        />
-      </span>
-    </label>
-  );
-}
-
-// Kode dipisah koma (huruf besar), diterapkan saat Enter / keluar kotak
-function CodeBox({
-  label,
-  placeholder,
-  value,
-  icon,
-  onApply,
-}: {
-  label: string;
-  placeholder: string;
-  value: string;
-  icon: React.ReactNode;
-  onApply: (v: string) => void;
-}) {
-  const [text, setText] = useState(value);
-  const [synced, setSynced] = useState(value);
-  if (value !== synced) {
-    setSynced(value);
-    setText(value);
-  }
-  const apply = () => {
-    const clean = text
-      .toUpperCase()
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .join(",");
-    if (clean !== value) onApply(clean);
-  };
-  return (
-    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-      {label}
-      <span className="flex h-8 w-36 items-center gap-2 rounded-lg bg-white px-2.5 text-slate-400 ring ring-slate-200">
-        {icon}
-        <input
-          className="w-full min-w-0 bg-transparent text-sm font-medium text-slate-800 uppercase outline-none"
-          value={text}
-          placeholder={placeholder}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={apply}
-          onKeyDown={(e) => e.key === "Enter" && apply()}
-        />
-      </span>
-    </label>
   );
 }
 
@@ -422,15 +303,30 @@ function Insight({
   );
 }
 
+// Lebih dari ini (hari) tren ditampilkan per minggu (Senin)
+const WEEKLY_AFTER = 62;
+
 // Tren harian: batang nilai; "perlu dicek" merah (bertumpuk atau garis)
 function Trend({ data }: { data: ManifestInsight }) {
   const stacked = STACKED.includes(data.tab);
   const flagLabel = data.trend.flag_label;
-  const points = data.trend.points.map((p) => ({
-    label: fmtDayMonth(ymdToDate(p.date)),
-    value: stacked ? p.value - p.flagged : p.value,
-    flagged: p.flagged,
+  // Rentang panjang (mis. periode All): per minggu, supaya batang terbaca
+  const weekly = data.trend.points.length > WEEKLY_AFTER;
+  const buckets = new Map<string, { value: number; flagged: number }>();
+  for (const p of data.trend.points) {
+    const d = ymdToDate(p.date);
+    const key = weekly ? `w ${fmtDate(mondayOf(d))}` : fmtDayMonth(d);
+    const b = buckets.get(key) ?? { value: 0, flagged: 0 };
+    b.value += p.value;
+    b.flagged += p.flagged;
+    buckets.set(key, b);
+  }
+  const points = [...buckets].map(([label, b]) => ({
+    label,
+    value: stacked ? b.value - b.flagged : b.value,
+    flagged: b.flagged,
   }));
+  const per = weekly ? "week" : "day";
   const hasFlag = !!flagLabel && points.some((p) => p.flagged > 0);
   const label = (key: string) =>
     key === "flagged"
@@ -440,11 +336,11 @@ function Trend({ data }: { data: ManifestInsight }) {
         : data.trend.label;
   return (
     <AssetPanel
-      title="Daily trend"
+      title={weekly ? "Weekly trend" : "Daily trend"}
       note={
         hasFlag
-          ? `${data.trend.label} per day. Red: ${flagLabel?.toLowerCase()}`
-          : `${data.trend.label} per day`
+          ? `${data.trend.label} per ${per}. Red: ${flagLabel?.toLowerCase()}`
+          : `${data.trend.label} per ${per}`
       }
     >
       <div className="h-64 w-full">
@@ -672,7 +568,7 @@ function FlightPassengers({
         }
       >
         <div className="relative min-h-40">
-          <AssetLoading show={loading} size="sm" />
+          <AssetLoadingMini show={loading} size="sm" />
           {res?.error ? (
             <div className="flex h-40 items-center justify-center text-red-700">
               {res.error}

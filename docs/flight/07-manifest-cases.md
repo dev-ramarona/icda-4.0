@@ -9,8 +9,12 @@ Detail penumpang manifest juga ada di halaman ini. Halaman Revenue hanya berisi 
 Aturan:
 - **Tanpa uang.** Harga EBT tidak diambil.
 - **Tanpa baseline.** Fokus ke kasus dalam rentang tanggal, berakhir di tanggal terakhir data detail.
-  Default 30 hari (Ticket, Baggage, Surcharge, Seat assignment, Booked vs flown, Overview: 7 hari), maksimal 31 hari untuk semua tab.
-- Filter: rentang tanggal, airline, origin. Filter role ikut berlaku.
+  Pilih satu tanggal (akhir) + periode: Day, 7 days, 30 days, Month (bulan kalender), All (sejak data pertama,
+  mis. untuk kasus lama yang belum Clear). Default periode 30 hari (Ticket, Baggage, Surcharge, Seat assignment,
+  Booked vs flown, Overview: 7 hari). Overview membaca data penumpang mentah: maksimal 31 hari, tanpa All.
+  Tab lain membaca summary per flight, jadi boleh rentang panjang. Tren > 62 hari ditampilkan per minggu.
+- Filter: filter bar yang sama dengan Revenue (airline, origin; tanpa region), menempel saat scroll.
+  Pilihan airline/origin dari summary per flight. Filter role ikut berlaku.
 
 ## 1. Tab mengikuti format role
 Setiap format manifest punya tab insight sendiri. Tab yang tampil = format yang dipegang role user.

@@ -57,7 +57,11 @@ export default function AssetNavbar({
       {/* Side nav */}
       <div
         className={`absolute flex h-full flex-col items-start justify-between bg-slate-100 whitespace-nowrap ring-2 ring-white backdrop-blur-sm ${
-          isopen ? "h-full w-screen opacity-100 md:w-64" : "h-0 w-0 opacity-0"
+          isopen
+            ? "visible h-full w-screen opacity-100 md:w-64"
+            : // Tertutup: invisible + overflow-hidden, supaya isi menu yang
+              // transparan tidak tetap menangkap klik di kiri atas halaman
+              "invisible h-0 w-0 overflow-hidden opacity-0"
         } duration-300`}
       >
         <div className="flex h-16 flex-col items-start justify-center pl-16 text-slate-600">

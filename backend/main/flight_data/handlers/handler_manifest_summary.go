@@ -14,6 +14,7 @@ import (
 	handlerPublic "backend/public/handlers"
 	"context"
 	"fmt"
+	"log"
 	"reflect"
 	"slices"
 	"sort"
@@ -642,4 +643,23 @@ func manifestSummary(s mfScope, res *mfResult, limit int) error {
 		}
 	}
 	return nil
+}
+
+// manifestCodes: pilihan filter airline / origin dari summary per flight
+// (kecil), dibatasi filter role. Gagal = daftar kosong, filter tetap jalan.
+func manifestCodes(pre bson.M) ([]string, []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection(fncMnfsmr.SmrCollection)
+	get := func(field string) []string {
+		var vals []string
+		if err := table.Distinct(ctx, field, pre).Decode(&vals); err != nil {
+			log.Printf("manifest options %s: %v", field, err)
+			return []string{}
+		}
+		vals = slices.DeleteFunc(vals, func(v string) bool { return v == "" })
+		slices.Sort(vals)
+		return vals
+	}
+	return get("airlfl"), get("depart")
 }

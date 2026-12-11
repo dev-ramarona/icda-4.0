@@ -3,6 +3,7 @@
 // Komponen & format bersama halaman Process (psglst, summary manifest)
 
 import { CalendarDays } from "lucide-react";
+import { openDatePicker } from "@/assets/date";
 import { fmtYymmdd } from "@/lib/kpi";
 
 export const FIELD =
@@ -82,12 +83,6 @@ export function DateField({
   disabled?: boolean;
   className?: string;
 }) {
-  const open = (el: HTMLInputElement | null) => {
-    if (!el || disabled) return;
-    try {
-      el.showPicker();
-    } catch {}
-  };
   return (
     <div className={`relative ${className}`}>
       <input
@@ -99,7 +94,7 @@ export function DateField({
         max={max}
         required={required}
         disabled={disabled}
-        onClick={(e) => open(e.currentTarget)}
+        onClick={(e) => openDatePicker(e.currentTarget)}
         onChange={(e) => onChange(e.target.value)}
       />
       <CalendarDays

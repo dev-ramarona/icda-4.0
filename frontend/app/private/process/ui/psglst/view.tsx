@@ -1,5 +1,7 @@
 "use client";
 
+import { AssetPortal } from "@/assets/portal";
+
 // Halaman proses Passenger List (psglst): form jalankan proses, status
 // berjalan (dipoll tiap 3 detik), error log Pending (retry / ignore), dan
 // riwayat proses per tanggal.
@@ -579,55 +581,57 @@ export default function PsglstView({
 
       {/* Konfirmasi */}
       {confirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm process"
-        >
-          <div className="w-full max-w-md rounded-xl bg-slate-100 p-4 ring ring-white">
-            <div className="text-lg font-semibold text-slate-700">
-              {confirm.erignr
-                ? "Ignore this error?"
-                : confirm.prmkey
-                  ? "Retry this error?"
-                  : "Run process?"}
-            </div>
-            <div className="mt-1 text-xs text-slate-500">
-              Data for this scope is written to the database and replaces the
-              previous result.
-            </div>
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-              <Fact k="Flight date" v={fmtYymmdd(confirm.datefl)} />
-              <Fact k="Airline" v={confirm.airlfl || airlines.join(", ")} />
-              <Fact k="Departure" v={confirm.depart || "All airports"} />
-              <Fact k="Flight" v={confirm.flnbfl || "All flights"} />
-              <Fact k="Sabre sessions" v={String(confirm.worker)} />
-              {(confirm.prmkey || confirm.erignr) && (
-                <Fact k="Error" v={confirm.prmkey || confirm.erignr} />
-              )}
-            </dl>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className={BTN_LIGHT}
-                onClick={() => confirmSet(null)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={BTN_DARK}
-                onClick={doRun}
-                disabled={busy}
-                autoFocus
-              >
-                <Play className="h-4 w-4" /> {busy ? "Starting…" : "Run"}
-              </button>
+        <AssetPortal>
+          <div
+            className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-3"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm process"
+          >
+            <div className="w-full max-w-md rounded-xl bg-slate-100 p-4 ring ring-white">
+              <div className="text-lg font-semibold text-slate-700">
+                {confirm.erignr
+                  ? "Ignore this error?"
+                  : confirm.prmkey
+                    ? "Retry this error?"
+                    : "Run process?"}
+              </div>
+              <div className="mt-1 text-xs text-slate-500">
+                Data for this scope is written to the database and replaces the
+                previous result.
+              </div>
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                <Fact k="Flight date" v={fmtYymmdd(confirm.datefl)} />
+                <Fact k="Airline" v={confirm.airlfl || airlines.join(", ")} />
+                <Fact k="Departure" v={confirm.depart || "All airports"} />
+                <Fact k="Flight" v={confirm.flnbfl || "All flights"} />
+                <Fact k="Sabre sessions" v={String(confirm.worker)} />
+                {(confirm.prmkey || confirm.erignr) && (
+                  <Fact k="Error" v={confirm.prmkey || confirm.erignr} />
+                )}
+              </dl>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  className={BTN_LIGHT}
+                  onClick={() => confirmSet(null)}
+                  disabled={busy}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={BTN_DARK}
+                  onClick={doRun}
+                  disabled={busy}
+                  autoFocus
+                >
+                  <Play className="h-4 w-4" /> {busy ? "Starting…" : "Run"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </AssetPortal>
       )}
     </div>
   );

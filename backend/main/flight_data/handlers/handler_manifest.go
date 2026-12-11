@@ -38,9 +38,10 @@ import (
 )
 
 const (
-	manifestMaxDays  = 31
-	manifestCaseRows = 500 // baris daftar kasus yang dikirim ke tabel
-	manifestTopItems = 30  // item per daftar sebaran
+	manifestMaxDays  = 31   // tab yang membaca psgdtl mentah (Overview)
+	manifestSmrDays  = 3660 // tab berbasis summary per flight: ringan, boleh "All"
+	manifestCaseRows = 500  // baris daftar kasus yang dikirim ke tabel
+	manifestTopItems = 30   // item per daftar sebaran
 )
 
 // Satu tab insight. Formats = segmen terakhir key format yang membuka tab.
@@ -54,18 +55,18 @@ type mfTab struct {
 
 var manifestTabs = []mfTab{
 	{Key: "OVERVIEW", Title: "Overview", DefaultDays: 7, MaxDays: manifestMaxDays, Formats: []string{"ALL"}},
-	{Key: "TICKET", Title: "Ticket", DefaultDays: 7, MaxDays: manifestMaxDays, Formats: []string{"TICKET"}},
-	{Key: "INFANT", Title: "Infant", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"INFANT"}},
-	{Key: "PAPER", Title: "Paper ticket", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"PAPER"}},
-	{Key: "BAGGAGE", Title: "Baggage & EBT", DefaultDays: 7, MaxDays: manifestMaxDays, Formats: []string{"BAGGAGE"}},
-	{Key: "SURCHARGE", Title: "Surcharge", DefaultDays: 7, MaxDays: manifestMaxDays, Formats: []string{"SURCHARGE"}},
-	{Key: "SEATASSIGN", Title: "Seat assignment", DefaultDays: 7, MaxDays: manifestMaxDays, Formats: []string{"SEATASSIGN"}},
-	{Key: "WCHR", Title: "Wheelchair", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"WCHR"}},
-	{Key: "IR", Title: "Irregularity", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"IR"}},
-	{Key: "CREW", Title: "Staff & non-rev", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"CREW"}},
-	{Key: "JEDDAH", Title: "Jeddah", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"JEDDAH"}},
-	{Key: "BOOKED", Title: "Booked vs flown", DefaultDays: 7, MaxDays: manifestMaxDays, Formats: []string{"PALL"}},
-	{Key: "DATACHECK", Title: "Data check", DefaultDays: 30, MaxDays: manifestMaxDays, Formats: []string{"ERROR"}},
+	{Key: "TICKET", Title: "Ticket", DefaultDays: 7, MaxDays: manifestSmrDays, Formats: []string{"TICKET"}},
+	{Key: "INFANT", Title: "Infant", DefaultDays: 30, MaxDays: manifestSmrDays, Formats: []string{"INFANT"}},
+	{Key: "PAPER", Title: "Paper ticket", DefaultDays: 30, MaxDays: manifestSmrDays, Formats: []string{"PAPER"}},
+	{Key: "BAGGAGE", Title: "Baggage & EBT", DefaultDays: 7, MaxDays: manifestSmrDays, Formats: []string{"BAGGAGE"}},
+	{Key: "SURCHARGE", Title: "Surcharge", DefaultDays: 7, MaxDays: manifestSmrDays, Formats: []string{"SURCHARGE"}},
+	{Key: "SEATASSIGN", Title: "Seat assignment", DefaultDays: 7, MaxDays: manifestSmrDays, Formats: []string{"SEATASSIGN"}},
+	{Key: "WCHR", Title: "Wheelchair", DefaultDays: 30, MaxDays: manifestSmrDays, Formats: []string{"WCHR"}},
+	{Key: "IR", Title: "Irregularity", DefaultDays: 30, MaxDays: manifestSmrDays, Formats: []string{"IR"}},
+	{Key: "CREW", Title: "Staff & non-rev", DefaultDays: 30, MaxDays: manifestSmrDays, Formats: []string{"CREW"}},
+	{Key: "JEDDAH", Title: "Jeddah", DefaultDays: 30, MaxDays: manifestSmrDays, Formats: []string{"JEDDAH"}},
+	{Key: "BOOKED", Title: "Booked vs flown", DefaultDays: 7, MaxDays: manifestSmrDays, Formats: []string{"PALL"}},
+	{Key: "DATACHECK", Title: "Data check", DefaultDays: 30, MaxDays: manifestSmrDays, Formats: []string{"ERROR"}},
 }
 
 // ------------------------------------------------------------
@@ -317,7 +318,9 @@ func ManifestOptions(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "data not available"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"tabs": tabs, "first_date": rng[0], "last_date": rng[1], "max_days": manifestMaxDays})
+	airlines, departs := manifestCodes(pre)
+	c.JSON(http.StatusOK, gin.H{"tabs": tabs, "first_date": rng[0], "last_date": rng[1], "max_days": manifestMaxDays,
+		"airlines": airlines, "departures": departs})
 }
 
 // GET /flight/manifest-insight?tab=&date_start=&date_end=&airline=&departure=

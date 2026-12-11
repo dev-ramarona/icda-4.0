@@ -1,5 +1,8 @@
 "use client";
 
+import { AssetPortal } from "@/assets/portal";
+import { openDatePicker } from "@/assets/date";
+
 // Pemeriksaan kasus manifest per kupon (docs/flight/09-manifest-check.md).
 // Tab Surcharge, kasus Suspect: berat bagasi penumpang > koli x 32 kg.
 //
@@ -13,7 +16,7 @@
 
 import { AssetDownload } from "@/assets/download";
 import { AssetLayoutFix } from "@/assets/layout";
-import { AssetLoading } from "@/assets/loading";
+import { AssetLoadingMini } from "@/assets/loading";
 import { AssetPanel } from "@/assets/panel";
 import { AssetDataTable } from "@/assets/table";
 import { STATUS_COLOR } from "@/lib/kpi";
@@ -575,7 +578,7 @@ function CasesPanel({
         </div>
 
         <div className="relative min-h-40">
-          <AssetLoading show={loading} size="sm" />
+          <AssetLoadingMini show={loading} size="sm" />
           <AssetDataTable
             rows={rows}
             rowKey={(r) => `${r.key}-${r.cpn}`}
@@ -949,463 +952,469 @@ function CaseDialog({
     r.status === "P" && draft.status === "NC" && !draft.note.trim();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-3"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Coupon ${r.ticket || r.cpn}`}
-      onMouseDown={(e) => e.target === e.currentTarget && close()}
-    >
+    <AssetPortal>
       <div
-        ref={box}
-        tabIndex={-1}
-        className="relative my-6 flex w-full max-w-4xl flex-col gap-3 rounded-xl bg-slate-100 p-4 ring ring-white outline-none"
+        className="fixed inset-0 z-60 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-3"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Coupon ${r.ticket || r.cpn}`}
+        onMouseDown={(e) => e.target === e.currentTarget && close()}
       >
-        <AssetLoading show={busy} size="sm" />
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-lg font-semibold text-slate-800">
-                {r.airline}
-                {r.flight} {r.depart}-{r.arrive} · {ymd(r.date)}
-              </span>
-              <CheckBadge status={r.status} />
-            </div>
-            <span className="text-sm text-slate-600">
-              {r.first_name} {r.last_name} · PNR {r.pnr} · VCR {r.ticket || "-"}{" "}
-              {fmtCoupon(r.coupon)}
-            </span>
-          </div>
-          <button type="button" onClick={close} className={BTN_LIGHT}>
-            <X className="h-3.5 w-3.5" /> Close
-          </button>
-        </div>
-
-        {/* Data dari manifest */}
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-white p-3 ring-1 ring-slate-200 sm:grid-cols-4 lg:grid-cols-6">
-          <Fact k="Month" v={fmtMonth(r.month)} />
-          <Fact k="Group" v={r.group} />
-          <Fact k="Ttl pax" v={r.total_pax || ""} />
-          <Fact k="Seat" v={r.seat} />
-          <Fact k="Class" v={r.class} />
-          <Fact k="DOI" v={r.issued ? ymd(Math.floor(r.issued / 10000)) : ""} />
-          <Fact k="PCS (total)" v={r.pieces || ""} strong />
-          <Fact
-            k="Weight (total)"
-            v={r.weight ? `${r.weight} kg` : ""}
-            strong
-          />
-          <Fact
-            k="Passenger bags"
-            v={`${r.pax_weight} kg / ${r.pax_pieces} pcs`}
-            strong
-          />
-          <Fact k="Limit" v={`${r.pax_pieces * 32} kg`} />
-          <Fact k="PNR interline" v={r.pnr_interline} />
-          <Fact k="Surcharge bag" v={r.surcharge} />
-        </dl>
-
-        {msg?.error && (
-          <p
-            role="alert"
-            className="rounded-lg bg-red-50 p-2 text-sm text-red-800 ring-1 ring-red-200"
-          >
-            {msg.error}
-          </p>
-        )}
-        {msg?.ok && (
-          <p
-            role="status"
-            className="rounded-lg bg-green-50 p-2 text-sm text-green-900 ring-1 ring-green-200"
-          >
-            {msg.ok}
-          </p>
-        )}
-
-        {/* Kolom admin */}
-        <section className="flex flex-col gap-3 rounded-xl bg-white p-3 ring-1 ring-slate-200">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-700">Admin</h3>
-            <span className="text-xs text-slate-500">
-              Station:{" "}
-              <b className="text-slate-700">
-                {r.station || "not set (fill SIGN)"}
-              </b>
-              {r.updated_by &&
-                ` · last change by ${r.updated_by} ${fmtStamp(r.updated_at)}`}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className={LABEL}>
-              BAGTAG
-              <input
-                className={INPUT}
-                value={draft.bagtag}
-                maxLength={60}
-                disabled={!r.can_edit}
-                onChange={(e) => set("bagtag")(e.target.value)}
-              />
-            </label>
-            <label className={LABEL}>
-              <span>
-                SIGN{" "}
-                {signStation && (
-                  <span className="font-normal text-slate-500">
-                    → station {signStation}
-                  </span>
-                )}
-              </span>
-              <input
-                className={`${INPUT} uppercase`}
-                value={draft.sign}
-                maxLength={12}
-                placeholder="e.g. PENP8E"
-                disabled={!r.can_edit}
-                onChange={(e) => set("sign")(e.target.value)}
-              />
-            </label>
-            <label className={LABEL}>
-              STAFF NAME
-              <input
-                className={INPUT}
-                value={draft.staff}
-                maxLength={60}
-                disabled={!r.can_edit}
-                onChange={(e) => set("staff")(e.target.value)}
-              />
-            </label>
-            <label className={`${LABEL} sm:col-span-2 lg:col-span-3`}>
-              COMMENT
-              <input
-                className={INPUT}
-                value={draft.comment}
-                maxLength={300}
-                placeholder="e.g. SURCHARGE BAGGAGE"
-                disabled={!r.can_edit}
-                onChange={(e) => set("comment")(e.target.value)}
-              />
-            </label>
-            <label className={LABEL}>
-              REGION
-              <input
-                className={`${INPUT} uppercase`}
-                value={draft.region}
-                maxLength={60}
-                placeholder="e.g. INDONESIA"
-                disabled={!r.can_edit}
-                onChange={(e) => set("region")(e.target.value)}
-              />
-            </label>
-            <label className={LABEL}>
-              SENT EMAIL
-              <input
-                type="date"
-                className={`${INPUT} cursor-pointer`}
-                value={draft.sent}
-                disabled={!r.can_edit}
-                onChange={(e) => set("sent")(e.target.value)}
-              />
-            </label>
-          </div>
-          {r.can_edit ? (
-            <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-semibold text-slate-600">
-                    Decision
-                  </span>
-                  <div
-                    className="flex w-fit gap-0.5 rounded-lg bg-slate-100 p-0.5"
-                    role="radiogroup"
-                    aria-label="Decision"
-                  >
-                    {(
-                      [
-                        ["", `Keep ${r.status}`],
-                        ["C", "C · Clear"],
-                        ["NC", "NC · Not clear"],
-                      ] as const
-                    ).map(([s, text]) => (
-                      <button
-                        key={s || "keep"}
-                        type="button"
-                        role="radio"
-                        aria-checked={draft.status === s}
-                        onClick={() => draftSet((d) => ({ ...d, status: s }))}
-                        className={`cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap duration-150 ${
-                          draft.status === s
-                            ? s === "C"
-                              ? "bg-green-700 text-white"
-                              : s === "NC"
-                                ? "bg-red-700 text-white"
-                                : "bg-sky-800 text-white"
-                            : "text-slate-600 hover:bg-white"
-                        }`}
-                      >
-                        {text}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <label className={`${LABEL} min-w-60 grow`}>
-                  Note{" "}
-                  {r.status === "P" && draft.status === "NC" && (
-                    <span className="text-red-700">(reason required)</span>
-                  )}
-                  <input
-                    className={INPUT}
-                    value={draft.note}
-                    maxLength={300}
-                    placeholder="Reason for the station when returning to Not clear"
-                    onChange={(e) => set("note")(e.target.value)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className={BTN_DARK}
-                  disabled={
-                    busy ||
-                    needReason ||
-                    !(Object.keys(base) as (keyof AdminDraft)[]).some(
-                      (k) => draft[k] !== base[k],
-                    )
-                  }
-                  onClick={saveAdmin}
-                >
-                  <Save className="h-4 w-4" /> Save
-                </button>
-              </div>
-            </div>
-          ) : (
-            r.note && (
-              <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900 ring-1 ring-amber-200">
-                Admin note: {r.note}
-              </p>
-            )
-          )}
-        </section>
-
-        {/* Settlement station */}
-        <section className="flex flex-col gap-3 rounded-xl bg-white p-3 ring-1 ring-slate-200">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-slate-700">
-              Settlement (station)
-            </h3>
-            {r.submitted_by && (
-              <span className="text-xs text-slate-500">
-                Sent by {r.submitted_by} {fmtStamp(r.submitted_at)}
-              </span>
-            )}
-          </div>
-          {r.can_submit ? (
-            <label className={LABEL}>
-              SETTLEMENT
-              <textarea
-                className={`${INPUT} h-20 py-2`}
-                value={settle}
-                maxLength={300}
-                placeholder="What happened and how it was settled, e.g. APPROVED BY CM (ACTUAL WEIGHT 25 KG)"
-                onChange={(e) => settleSet(e.target.value)}
-              />
-            </label>
-          ) : (
-            <p className="text-sm text-slate-800">{r.settlement || "-"}</p>
-          )}
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold text-slate-600">
-              Supporting files ({r.files.length})
-            </span>
-            {r.files.length === 0 && (
-              <span className="text-xs text-slate-500">No files yet.</span>
-            )}
-            <ul className="flex flex-col gap-1">
-              {r.files.map((f) => (
-                <li
-                  key={f.id}
-                  className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-xs ring-1 ring-slate-200"
-                >
-                  {f.type === "msg" || f.type === "eml" ? (
-                    <Mail
-                      className="h-4 w-4 shrink-0 text-slate-500"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <FileText
-                      className="h-4 w-4 shrink-0 text-slate-500"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <a
-                    href={fileUrl(f.id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="truncate font-semibold text-sky-800 hover:underline"
-                  >
-                    {f.name}
-                  </a>
-                  <span className="shrink-0 text-slate-500">
-                    {fmtSize(f.size)} · {f.by} {fmtStamp(f.at)}
-                    {f.type === "msg" ? " · download" : ""}
-                  </span>
-                  <span className="grow" />
-                  {(r.can_edit || r.can_submit) && (
-                    <button
-                      type="button"
-                      onClick={() => removeFile(f.id, f.name)}
-                      aria-label={`Remove ${f.name}`}
-                      className="cursor-pointer rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-700"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {r.can_submit && (
-            <div className="flex flex-col gap-3 border-t border-slate-200 pt-3">
+        <div
+          ref={box}
+          tabIndex={-1}
+          className="relative my-6 flex w-full max-w-4xl flex-col gap-3 rounded-xl bg-slate-100 p-4 ring ring-white outline-none"
+        >
+          <AssetLoadingMini show={busy} size="sm" />
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="file"
-                  multiple
-                  accept={FILE_ACCEPT}
-                  className="sr-only"
-                  id="check-files"
-                  onChange={(e) => {
-                    pickFiles(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-                <label htmlFor="check-files" className={BTN_LIGHT}>
-                  <Paperclip className="h-4 w-4" /> Add files
-                </label>
-                <span className="text-xs text-slate-500">
-                  JPG, PNG, PDF, TXT, MSG, EML · up to 2 MB each, 5 per send.
-                  Photos are made smaller automatically.
+                <span className="text-lg font-semibold text-slate-800">
+                  {r.airline}
+                  {r.flight} {r.depart}-{r.arrive} · {ymd(r.date)}
                 </span>
+                <CheckBadge status={r.status} />
               </div>
-              {files.length > 0 && (
-                <ul className="flex flex-col gap-1">
-                  {files.map((f, i) => (
-                    <li
-                      key={`${f.name}-${i}`}
-                      className="flex items-center gap-2 text-xs text-slate-700"
-                    >
-                      <Paperclip
-                        className="h-3.5 w-3.5 text-slate-400"
-                        aria-hidden="true"
-                      />
-                      {f.name} · {fmtSize(f.size)}
-                      <button
-                        type="button"
-                        className="cursor-pointer text-red-700 hover:underline"
-                        onClick={() =>
-                          filesSet((cur) => cur.filter((_, j) => j !== i))
-                        }
-                      >
-                        remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {others.length > 0 && (
-                <fieldset className="flex flex-col gap-1">
-                  <legend className="mb-1 text-xs font-semibold text-slate-600">
-                    Use the same answer for other coupons on this flight
-                  </legend>
-                  {others.map((x) => (
-                    <label
-                      key={x.cpn}
-                      className="flex cursor-pointer items-center gap-2 text-xs text-slate-700"
-                    >
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 cursor-pointer accent-sky-800"
-                        checked={also.has(x.cpn)}
-                        onChange={() =>
-                          alsoSet((s) => {
-                            const out = new Set(s);
-                            if (out.has(x.cpn)) out.delete(x.cpn);
-                            else out.add(x.cpn);
-                            return out;
-                          })
-                        }
-                      />
-                      {x.first_name} {x.last_name} · PNR {x.pnr} · VCR{" "}
-                      {x.ticket} {fmtCoupon(x.coupon)}
-                      <CheckBadge status={x.status} />
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  className={BTN_DARK}
-                  disabled={
-                    busy ||
-                    !settle.trim() ||
-                    (files.length === 0 && r.files.length === 0)
-                  }
-                  title={
-                    files.length === 0 && r.files.length === 0
-                      ? "Attach at least one file"
-                      : undefined
-                  }
-                  onClick={submit}
-                >
-                  <Send className="h-4 w-4" /> Send for review
-                  {also.size > 0 ? ` (${also.size + 1} coupons)` : ""}
-                </button>
-              </div>
+              <span className="text-sm text-slate-600">
+                {r.first_name} {r.last_name} · PNR {r.pnr} · VCR{" "}
+                {r.ticket || "-"} {fmtCoupon(r.coupon)}
+              </span>
             </div>
-          )}
-          {!r.can_submit && !r.can_edit && r.status !== "C" && (
-            <p className="text-xs text-slate-500">
-              The station can answer after the admin fills SIGN.
+            <button type="button" onClick={close} className={BTN_LIGHT}>
+              <X className="h-3.5 w-3.5" /> Close
+            </button>
+          </div>
+
+          {/* Data dari manifest */}
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-white p-3 ring-1 ring-slate-200 sm:grid-cols-4 lg:grid-cols-6">
+            <Fact k="Month" v={fmtMonth(r.month)} />
+            <Fact k="Group" v={r.group} />
+            <Fact k="Ttl pax" v={r.total_pax || ""} />
+            <Fact k="Seat" v={r.seat} />
+            <Fact k="Class" v={r.class} />
+            <Fact
+              k="DOI"
+              v={r.issued ? ymd(Math.floor(r.issued / 10000)) : ""}
+            />
+            <Fact k="PCS (total)" v={r.pieces || ""} strong />
+            <Fact
+              k="Weight (total)"
+              v={r.weight ? `${r.weight} kg` : ""}
+              strong
+            />
+            <Fact
+              k="Passenger bags"
+              v={`${r.pax_weight} kg / ${r.pax_pieces} pcs`}
+              strong
+            />
+            <Fact k="Limit" v={`${r.pax_pieces * 32} kg`} />
+            <Fact k="PNR interline" v={r.pnr_interline} />
+            <Fact k="Surcharge bag" v={r.surcharge} />
+          </dl>
+
+          {msg?.error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-red-50 p-2 text-sm text-red-800 ring-1 ring-red-200"
+            >
+              {msg.error}
             </p>
           )}
-        </section>
-
-        {/* Riwayat */}
-        <section className="flex flex-col gap-2 rounded-xl bg-white p-3 ring-1 ring-slate-200">
-          <h3 className="text-sm font-semibold text-slate-700">History</h3>
-          {history.length === 0 ? (
-            <span className="text-xs text-slate-500">No changes yet.</span>
-          ) : (
-            <ol className="flex flex-col gap-1.5">
-              {[...history].reverse().map((h, i) => (
-                <li
-                  key={i}
-                  className="flex flex-wrap items-center gap-2 text-xs text-slate-700"
-                >
-                  <span className="w-36 shrink-0 text-slate-500">
-                    {fmtStamp(h.updtme)}
-                  </span>
-                  <CheckBadge status={h.statck} />
-                  <span className="font-semibold">{h.updtby}</span>
-                  <span className="text-slate-500">
-                    {h.actnck === "SUBMIT"
-                      ? "sent settlement"
-                      : h.actnck === "UPLOAD"
-                        ? "CSV upload"
-                        : h.actnck === "FILE"
-                          ? "file"
-                          : "edit"}
-                  </span>
-                  {h.noteck && (
-                    <span className="text-slate-600">· {h.noteck}</span>
-                  )}
-                </li>
-              ))}
-            </ol>
+          {msg?.ok && (
+            <p
+              role="status"
+              className="rounded-lg bg-green-50 p-2 text-sm text-green-900 ring-1 ring-green-200"
+            >
+              {msg.ok}
+            </p>
           )}
-        </section>
+
+          {/* Kolom admin */}
+          <section className="flex flex-col gap-3 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-700">Admin</h3>
+              <span className="text-xs text-slate-500">
+                Station:{" "}
+                <b className="text-slate-700">
+                  {r.station || "not set (fill SIGN)"}
+                </b>
+                {r.updated_by &&
+                  ` · last change by ${r.updated_by} ${fmtStamp(r.updated_at)}`}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <label className={LABEL}>
+                BAGTAG
+                <input
+                  className={INPUT}
+                  value={draft.bagtag}
+                  maxLength={60}
+                  disabled={!r.can_edit}
+                  onChange={(e) => set("bagtag")(e.target.value)}
+                />
+              </label>
+              <label className={LABEL}>
+                <span>
+                  SIGN{" "}
+                  {signStation && (
+                    <span className="font-normal text-slate-500">
+                      → station {signStation}
+                    </span>
+                  )}
+                </span>
+                <input
+                  className={`${INPUT} uppercase`}
+                  value={draft.sign}
+                  maxLength={12}
+                  placeholder="e.g. PENP8E"
+                  disabled={!r.can_edit}
+                  onChange={(e) => set("sign")(e.target.value)}
+                />
+              </label>
+              <label className={LABEL}>
+                STAFF NAME
+                <input
+                  className={INPUT}
+                  value={draft.staff}
+                  maxLength={60}
+                  disabled={!r.can_edit}
+                  onChange={(e) => set("staff")(e.target.value)}
+                />
+              </label>
+              <label className={`${LABEL} sm:col-span-2 lg:col-span-3`}>
+                COMMENT
+                <input
+                  className={INPUT}
+                  value={draft.comment}
+                  maxLength={300}
+                  placeholder="e.g. SURCHARGE BAGGAGE"
+                  disabled={!r.can_edit}
+                  onChange={(e) => set("comment")(e.target.value)}
+                />
+              </label>
+              <label className={LABEL}>
+                REGION
+                <input
+                  className={`${INPUT} uppercase`}
+                  value={draft.region}
+                  maxLength={60}
+                  placeholder="e.g. INDONESIA"
+                  disabled={!r.can_edit}
+                  onChange={(e) => set("region")(e.target.value)}
+                />
+              </label>
+              <label className={LABEL}>
+                SENT EMAIL
+                <input
+                  type="date"
+                  className={`${INPUT} cursor-pointer`}
+                  onClick={(e) => openDatePicker(e.currentTarget)}
+                  value={draft.sent}
+                  disabled={!r.can_edit}
+                  onChange={(e) => set("sent")(e.target.value)}
+                />
+              </label>
+            </div>
+            {r.can_edit ? (
+              <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-semibold text-slate-600">
+                      Decision
+                    </span>
+                    <div
+                      className="flex w-fit gap-0.5 rounded-lg bg-slate-100 p-0.5"
+                      role="radiogroup"
+                      aria-label="Decision"
+                    >
+                      {(
+                        [
+                          ["", `Keep ${r.status}`],
+                          ["C", "C · Clear"],
+                          ["NC", "NC · Not clear"],
+                        ] as const
+                      ).map(([s, text]) => (
+                        <button
+                          key={s || "keep"}
+                          type="button"
+                          role="radio"
+                          aria-checked={draft.status === s}
+                          onClick={() => draftSet((d) => ({ ...d, status: s }))}
+                          className={`cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap duration-150 ${
+                            draft.status === s
+                              ? s === "C"
+                                ? "bg-green-700 text-white"
+                                : s === "NC"
+                                  ? "bg-red-700 text-white"
+                                  : "bg-sky-800 text-white"
+                              : "text-slate-600 hover:bg-white"
+                          }`}
+                        >
+                          {text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className={`${LABEL} min-w-60 grow`}>
+                    Note{" "}
+                    {r.status === "P" && draft.status === "NC" && (
+                      <span className="text-red-700">(reason required)</span>
+                    )}
+                    <input
+                      className={INPUT}
+                      value={draft.note}
+                      maxLength={300}
+                      placeholder="Reason for the station when returning to Not clear"
+                      onChange={(e) => set("note")(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className={BTN_DARK}
+                    disabled={
+                      busy ||
+                      needReason ||
+                      !(Object.keys(base) as (keyof AdminDraft)[]).some(
+                        (k) => draft[k] !== base[k],
+                      )
+                    }
+                    onClick={saveAdmin}
+                  >
+                    <Save className="h-4 w-4" /> Save
+                  </button>
+                </div>
+              </div>
+            ) : (
+              r.note && (
+                <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                  Admin note: {r.note}
+                </p>
+              )
+            )}
+          </section>
+
+          {/* Settlement station */}
+          <section className="flex flex-col gap-3 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-700">
+                Settlement (station)
+              </h3>
+              {r.submitted_by && (
+                <span className="text-xs text-slate-500">
+                  Sent by {r.submitted_by} {fmtStamp(r.submitted_at)}
+                </span>
+              )}
+            </div>
+            {r.can_submit ? (
+              <label className={LABEL}>
+                SETTLEMENT
+                <textarea
+                  className={`${INPUT} h-20 py-2`}
+                  value={settle}
+                  maxLength={300}
+                  placeholder="What happened and how it was settled, e.g. APPROVED BY CM (ACTUAL WEIGHT 25 KG)"
+                  onChange={(e) => settleSet(e.target.value)}
+                />
+              </label>
+            ) : (
+              <p className="text-sm text-slate-800">{r.settlement || "-"}</p>
+            )}
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-slate-600">
+                Supporting files ({r.files.length})
+              </span>
+              {r.files.length === 0 && (
+                <span className="text-xs text-slate-500">No files yet.</span>
+              )}
+              <ul className="flex flex-col gap-1">
+                {r.files.map((f) => (
+                  <li
+                    key={f.id}
+                    className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-xs ring-1 ring-slate-200"
+                  >
+                    {f.type === "msg" || f.type === "eml" ? (
+                      <Mail
+                        className="h-4 w-4 shrink-0 text-slate-500"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <FileText
+                        className="h-4 w-4 shrink-0 text-slate-500"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <a
+                      href={fileUrl(f.id)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="truncate font-semibold text-sky-800 hover:underline"
+                    >
+                      {f.name}
+                    </a>
+                    <span className="shrink-0 text-slate-500">
+                      {fmtSize(f.size)} · {f.by} {fmtStamp(f.at)}
+                      {f.type === "msg" ? " · download" : ""}
+                    </span>
+                    <span className="grow" />
+                    {(r.can_edit || r.can_submit) && (
+                      <button
+                        type="button"
+                        onClick={() => removeFile(f.id, f.name)}
+                        aria-label={`Remove ${f.name}`}
+                        className="cursor-pointer rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {r.can_submit && (
+              <div className="flex flex-col gap-3 border-t border-slate-200 pt-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="file"
+                    multiple
+                    accept={FILE_ACCEPT}
+                    className="sr-only"
+                    id="check-files"
+                    onChange={(e) => {
+                      pickFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                  <label htmlFor="check-files" className={BTN_LIGHT}>
+                    <Paperclip className="h-4 w-4" /> Add files
+                  </label>
+                  <span className="text-xs text-slate-500">
+                    JPG, PNG, PDF, TXT, MSG, EML · up to 2 MB each, 5 per send.
+                    Photos are made smaller automatically.
+                  </span>
+                </div>
+                {files.length > 0 && (
+                  <ul className="flex flex-col gap-1">
+                    {files.map((f, i) => (
+                      <li
+                        key={`${f.name}-${i}`}
+                        className="flex items-center gap-2 text-xs text-slate-700"
+                      >
+                        <Paperclip
+                          className="h-3.5 w-3.5 text-slate-400"
+                          aria-hidden="true"
+                        />
+                        {f.name} · {fmtSize(f.size)}
+                        <button
+                          type="button"
+                          className="cursor-pointer text-red-700 hover:underline"
+                          onClick={() =>
+                            filesSet((cur) => cur.filter((_, j) => j !== i))
+                          }
+                        >
+                          remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {others.length > 0 && (
+                  <fieldset className="flex flex-col gap-1">
+                    <legend className="mb-1 text-xs font-semibold text-slate-600">
+                      Use the same answer for other coupons on this flight
+                    </legend>
+                    {others.map((x) => (
+                      <label
+                        key={x.cpn}
+                        className="flex cursor-pointer items-center gap-2 text-xs text-slate-700"
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 cursor-pointer accent-sky-800"
+                          checked={also.has(x.cpn)}
+                          onChange={() =>
+                            alsoSet((s) => {
+                              const out = new Set(s);
+                              if (out.has(x.cpn)) out.delete(x.cpn);
+                              else out.add(x.cpn);
+                              return out;
+                            })
+                          }
+                        />
+                        {x.first_name} {x.last_name} · PNR {x.pnr} · VCR{" "}
+                        {x.ticket} {fmtCoupon(x.coupon)}
+                        <CheckBadge status={x.status} />
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    className={BTN_DARK}
+                    disabled={
+                      busy ||
+                      !settle.trim() ||
+                      (files.length === 0 && r.files.length === 0)
+                    }
+                    title={
+                      files.length === 0 && r.files.length === 0
+                        ? "Attach at least one file"
+                        : undefined
+                    }
+                    onClick={submit}
+                  >
+                    <Send className="h-4 w-4" /> Send for review
+                    {also.size > 0 ? ` (${also.size + 1} coupons)` : ""}
+                  </button>
+                </div>
+              </div>
+            )}
+            {!r.can_submit && !r.can_edit && r.status !== "C" && (
+              <p className="text-xs text-slate-500">
+                The station can answer after the admin fills SIGN.
+              </p>
+            )}
+          </section>
+
+          {/* Riwayat */}
+          <section className="flex flex-col gap-2 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+            <h3 className="text-sm font-semibold text-slate-700">History</h3>
+            {history.length === 0 ? (
+              <span className="text-xs text-slate-500">No changes yet.</span>
+            ) : (
+              <ol className="flex flex-col gap-1.5">
+                {[...history].reverse().map((h, i) => (
+                  <li
+                    key={i}
+                    className="flex flex-wrap items-center gap-2 text-xs text-slate-700"
+                  >
+                    <span className="w-36 shrink-0 text-slate-500">
+                      {fmtStamp(h.updtme)}
+                    </span>
+                    <CheckBadge status={h.statck} />
+                    <span className="font-semibold">{h.updtby}</span>
+                    <span className="text-slate-500">
+                      {h.actnck === "SUBMIT"
+                        ? "sent settlement"
+                        : h.actnck === "UPLOAD"
+                          ? "CSV upload"
+                          : h.actnck === "FILE"
+                            ? "file"
+                            : "edit"}
+                    </span>
+                    {h.noteck && (
+                      <span className="text-slate-600">· {h.noteck}</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
       </div>
-    </div>
+    </AssetPortal>
   );
 }
 
@@ -1453,7 +1462,7 @@ function UploadPanel({
       }
     >
       <div className="relative flex flex-col gap-3">
-        <AssetLoading show={busy} size="sm" />
+        <AssetLoadingMini show={busy} size="sm" />
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="file"

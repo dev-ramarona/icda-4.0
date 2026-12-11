@@ -4,7 +4,7 @@
 // selama data baru dimuat, data lama tetap tampil (redup) dan tidak pernah
 // tercampur dengan periode lain.
 
-import { AssetLoading } from "@/assets/loading";
+import { AssetBusy } from "@/assets/loading";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useTransition } from "react";
 
@@ -53,16 +53,5 @@ export const useRevenueNav = () => useContext(NavContext);
 // Bagian yang ikut redup saat data baru dimuat
 export function Dim({ children }: { children: React.ReactNode }) {
   const { pending } = useRevenueNav();
-  return (
-    <>
-      {/* Loader sama dengan halaman lain, di luar bagian yang diredupkan */}
-      <AssetLoading show={pending} size="sm" />
-      <div
-        aria-busy={pending}
-        className={`duration-200 ${pending ? "pointer-events-none opacity-50" : ""}`}
-      >
-        {children}
-      </div>
-    </>
-  );
+  return <AssetBusy busy={pending}>{children}</AssetBusy>;
 }

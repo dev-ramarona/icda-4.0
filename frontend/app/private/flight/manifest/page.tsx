@@ -8,7 +8,8 @@ import { GetManifestInsight, GetManifestOptions } from "../handlers/manifest";
 import FetchDetail from "../ui/detail/fetch";
 import ManifestView from "../ui/manifest/view";
 import PageSwitch, { flightPages } from "../ui/cargo/switch";
-import { addDays, dateToIso, isoToDate, ymdToDate } from "../ui/revenue/lib";
+import { dateToIso, isoToDate } from "../ui/revenue/lib";
+import { periodOf, periodRange, ymdOrNull } from "../ui/manifest/period";
 
 export const metadata = { title: "Manifest · Flight data" };
 
@@ -73,17 +74,20 @@ export default async function Page(props: {
   const tabs = opts?.tabs ?? [];
   const tab = tabs.find((t) => t.key === query.tab) ?? tabs[0];
 
-  // Rentang default: N hari terakhir yang ada data detailnya (per tab)
+  // Satu tanggal (default: data terakhir) + periode (default per tab)
   let insight: Awaited<ReturnType<typeof GetManifestInsight>> | null = null;
   let full: Required<ManifestQuery> | null = null;
   if (tab && opts) {
-    const last = opts.last_date ? ymdToDate(opts.last_date) : new Date();
-    const end = (query.de && isoToDate(query.de)) || last;
-    const start =
-      (query.ds && isoToDate(query.ds)) ||
-      addDays(end, -(tab.default_days - 1));
+    const last = ymdOrNull(opts.last_date) ?? new Date();
+    const first = ymdOrNull(opts.first_date) ?? last;
+    const picked = query.d ? isoToDate(query.d) : null;
+    const end = picked && picked <= last && picked >= first ? picked : last;
+    const pd = periodOf(tab.key, query.pd, tab.default_days);
+    const [start] = periodRange(pd, end, first);
     full = {
       tab: tab.key,
+      d: dateToIso(end),
+      pd,
       ds: dateToIso(start),
       de: dateToIso(end),
       al: query.al ?? "",
@@ -108,6 +112,8 @@ export default async function Page(props: {
           error={insight.error}
           firstDate={opts.first_date}
           lastDate={opts.last_date}
+          airlines={opts.airlines ?? []}
+          departures={opts.departures ?? []}
           canDownload={can(PermitFlight.manifestDetailDownload)}
           canReview={can(PermitFlight.manifestCheckReview)}
           canSubmit={can(PermitFlight.manifestCheckSubmit)}

@@ -7,7 +7,7 @@
 import { AssetDownload } from "@/assets/download";
 import { AssetInput, AssetSelect } from "@/assets/input";
 import AssetLayoutGrid from "@/assets/layout";
-import { AssetLoading } from "@/assets/loading";
+import { AssetBusy } from "@/assets/loading";
 import AssetPagination from "@/assets/pagination";
 import { AssetStatus } from "@/assets/status";
 import { AssetDataTable } from "@/assets/table";
@@ -93,188 +93,189 @@ export default function LogsView({
 
   return (
     <AssetLayoutGrid label="Activity log">
-      <AssetLoading show={waiting} size="sm" />
-      <AssetToolbar
-        search={{
-          value: querys.search,
-          placeholder: "Search by username, role, sub, target, path or IP...",
-          onSearch: (v) => replace({ search: v, page: "" }),
-        }}
-        chips={chips}
-        actions={
-          canDownload && (
-            <AssetDownload target="user-log" params={filterParams} />
-          )
-        }
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <AssetInput
-            className="h-9 w-40 md:h-8"
-            titleHide={true}
-            queryKey="date_start"
-            titleInput="From"
-            typeData="date"
-            queryVal={querys.date_start}
-            action={(e) => replace({ date_start: e.target.value, page: "" })}
-          >
-            <CalendarDays className="w-4 text-slate-400" />
-          </AssetInput>
-          <AssetInput
-            className="h-9 w-40 md:h-8"
-            titleHide={true}
-            queryKey="date_end"
-            titleInput="To"
-            typeData="date"
-            queryVal={querys.date_end}
-            action={(e) => replace({ date_end: e.target.value, page: "" })}
-          >
-            <CalendarDays className="w-4 text-slate-400" />
-          </AssetInput>
-          <AssetSelect
-            className="h-9 w-44 md:h-8"
-            titleHide={true}
-            queryKey="action"
-            titleInput="Action"
-            selectVal={["ALL", ...LOG_ACTIONS]}
-            queryVal={querys.action || "ALL"}
-            needQuery={true}
-            resetQuery={{ page: null }}
-          >
-            <Filter className="w-4 text-slate-400" />
-          </AssetSelect>
-          <AssetSelect
-            className="h-9 w-36 md:h-8"
-            titleHide={true}
-            queryKey="menu"
-            titleInput="Menu"
-            selectVal={["ALL", "FLIGHT", "MASTER", "USER"]}
-            queryVal={querys.menu || "ALL"}
-            needQuery={true}
-            resetQuery={{ page: null }}
-          >
-            <LayoutGrid className="w-4 text-slate-400" />
-          </AssetSelect>
-        </div>
-      </AssetToolbar>
+      <AssetBusy busy={waiting} className="flex flex-col gap-3">
+        <AssetToolbar
+          search={{
+            value: querys.search,
+            placeholder: "Search by username, role, sub, target, path or IP...",
+            onSearch: (v) => replace({ search: v, page: "" }),
+          }}
+          chips={chips}
+          actions={
+            canDownload && (
+              <AssetDownload target="user-log" params={filterParams} />
+            )
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <AssetInput
+              className="h-9 w-40 md:h-8"
+              titleHide={true}
+              queryKey="date_start"
+              titleInput="From"
+              typeData="date"
+              queryVal={querys.date_start}
+              action={(e) => replace({ date_start: e.target.value, page: "" })}
+            >
+              <CalendarDays className="w-4 text-slate-400" />
+            </AssetInput>
+            <AssetInput
+              className="h-9 w-40 md:h-8"
+              titleHide={true}
+              queryKey="date_end"
+              titleInput="To"
+              typeData="date"
+              queryVal={querys.date_end}
+              action={(e) => replace({ date_end: e.target.value, page: "" })}
+            >
+              <CalendarDays className="w-4 text-slate-400" />
+            </AssetInput>
+            <AssetSelect
+              className="h-9 w-44 md:h-8"
+              titleHide={true}
+              queryKey="action"
+              titleInput="Action"
+              selectVal={["ALL", ...LOG_ACTIONS]}
+              queryVal={querys.action || "ALL"}
+              needQuery={true}
+              resetQuery={{ page: null }}
+            >
+              <Filter className="w-4 text-slate-400" />
+            </AssetSelect>
+            <AssetSelect
+              className="h-9 w-36 md:h-8"
+              titleHide={true}
+              queryKey="menu"
+              titleInput="Menu"
+              selectVal={["ALL", "FLIGHT", "MASTER", "USER"]}
+              queryVal={querys.menu || "ALL"}
+              needQuery={true}
+              resetQuery={{ page: null }}
+            >
+              <LayoutGrid className="w-4 text-slate-400" />
+            </AssetSelect>
+          </div>
+        </AssetToolbar>
 
-      <AssetDataTable
-        rows={rows}
-        rowKey={(r, i) => `${r.time}-${r.username}-${i}`}
-        empty={error || "No activity in this period."}
-        height="max-h-150"
-        first={{
-          title: "time",
-          render: (r) => (
-            <span className="font-mono text-xs whitespace-nowrap">
-              {timeText(r.time)}
-            </span>
-          ),
-        }}
-        columns={[
-          {
-            key: "username",
-            title: "user",
+        <AssetDataTable
+          rows={rows}
+          rowKey={(r, i) => `${r.time}-${r.username}-${i}`}
+          empty={error || "No activity in this period."}
+          height="max-h-150"
+          first={{
+            title: "time",
             render: (r) => (
-              <button
-                type="button"
-                className="cursor-pointer text-left font-semibold text-sky-800 hover:underline"
-                onClick={() => replace({ username: r.username, page: "" })}
-                title="Show only this user"
-              >
-                {r.username || "-"}
-                {r.role && (
-                  <span className="block text-[0.625rem] font-normal text-slate-500">
-                    {r.role}
-                  </span>
-                )}
-              </button>
-            ),
-          },
-          {
-            key: "action",
-            title: "action",
-            render: (r) => (
-              <span
-                className={`rounded-md px-1.5 py-0.5 text-[0.625rem] font-semibold whitespace-nowrap ring-1 ${
-                  ACTION_STYLE[r.action] ??
-                  "bg-white text-slate-700 ring-slate-200"
-                }`}
-              >
-                {r.action}
+              <span className="font-mono text-xs whitespace-nowrap">
+                {timeText(r.time)}
               </span>
             ),
-          },
-          {
-            key: "page",
-            title: "where",
-            render: (r) => (
-              <span className="text-xs whitespace-nowrap">
-                {[r.menu, r.sub, r.module].filter(Boolean).join(" › ") || "-"}
-              </span>
-            ),
-          },
-          {
-            key: "target",
-            title: "target",
-            render: (r) => <span className="text-xs">{r.target || "-"}</span>,
-          },
-          {
-            key: "changes",
-            title: "changes",
-            render: (r) => <Changes changes={r.changes} />,
-          },
-          {
-            key: "params",
-            title: "filters",
-            render: (r) => (
-              <span className="block max-w-60 text-[0.625rem] break-words text-slate-600">
-                {r.params
-                  ? Object.entries(r.params)
-                      .map(([k, v]) => `${k}=${v}`)
-                      .join(" · ")
-                  : "-"}
-              </span>
-            ),
-          },
-          {
-            key: "result",
-            title: "result",
-            render: (r) => (
-              <AssetStatus
-                size="xs"
-                status={
-                  r.result < 300
-                    ? "good"
-                    : r.result < 500
-                      ? "warning"
-                      : "critical"
-                }
-                label={String(r.result)}
-              />
-            ),
-          },
-          {
-            key: "ip",
-            title: "ip",
-            render: (r) => (
-              <span className="font-mono text-xs">{r.ip || "-"}</span>
-            ),
-          },
-          {
-            key: "duration_ms",
-            title: "ms",
-            align: "right",
-            render: (r) => <span className="text-xs">{r.duration_ms}</span>,
-          },
-        ]}
-      />
+          }}
+          columns={[
+            {
+              key: "username",
+              title: "user",
+              render: (r) => (
+                <button
+                  type="button"
+                  className="cursor-pointer text-left font-semibold text-sky-800 hover:underline"
+                  onClick={() => replace({ username: r.username, page: "" })}
+                  title="Show only this user"
+                >
+                  {r.username || "-"}
+                  {r.role && (
+                    <span className="block text-[0.625rem] font-normal text-slate-500">
+                      {r.role}
+                    </span>
+                  )}
+                </button>
+              ),
+            },
+            {
+              key: "action",
+              title: "action",
+              render: (r) => (
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[0.625rem] font-semibold whitespace-nowrap ring-1 ${
+                    ACTION_STYLE[r.action] ??
+                    "bg-white text-slate-700 ring-slate-200"
+                  }`}
+                >
+                  {r.action}
+                </span>
+              ),
+            },
+            {
+              key: "page",
+              title: "where",
+              render: (r) => (
+                <span className="text-xs whitespace-nowrap">
+                  {[r.menu, r.sub, r.module].filter(Boolean).join(" › ") || "-"}
+                </span>
+              ),
+            },
+            {
+              key: "target",
+              title: "target",
+              render: (r) => <span className="text-xs">{r.target || "-"}</span>,
+            },
+            {
+              key: "changes",
+              title: "changes",
+              render: (r) => <Changes changes={r.changes} />,
+            },
+            {
+              key: "params",
+              title: "filters",
+              render: (r) => (
+                <span className="block max-w-60 text-[0.625rem] break-words text-slate-600">
+                  {r.params
+                    ? Object.entries(r.params)
+                        .map(([k, v]) => `${k}=${v}`)
+                        .join(" · ")
+                    : "-"}
+                </span>
+              ),
+            },
+            {
+              key: "result",
+              title: "result",
+              render: (r) => (
+                <AssetStatus
+                  size="xs"
+                  status={
+                    r.result < 300
+                      ? "good"
+                      : r.result < 500
+                        ? "warning"
+                        : "critical"
+                  }
+                  label={String(r.result)}
+                />
+              ),
+            },
+            {
+              key: "ip",
+              title: "ip",
+              render: (r) => (
+                <span className="font-mono text-xs">{r.ip || "-"}</span>
+              ),
+            },
+            {
+              key: "duration_ms",
+              title: "ms",
+              align: "right",
+              render: (r) => <span className="text-xs">{r.duration_ms}</span>,
+            },
+          ]}
+        />
 
-      <AssetPagination
-        currentPage={querys.page || 1}
-        limit={querys.limit || 25}
-        total={total}
-        queryKey="page"
-      />
+        <AssetPagination
+          currentPage={querys.page || 1}
+          limit={querys.limit || 25}
+          total={total}
+          queryKey="page"
+        />
+      </AssetBusy>
     </AssetLayoutGrid>
   );
 }

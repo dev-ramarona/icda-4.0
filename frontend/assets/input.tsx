@@ -96,6 +96,7 @@ export function AssetInput({
             : "bg-white ring ring-slate-200"
         }`}
         htmlFor={usedid}
+        onClick={pickerDate}
       >
         <div className="pointer-events-none">{children}</div>
         <div className="relative flex h-full w-full items-center justify-center">
@@ -110,7 +111,6 @@ export function AssetInput({
             value={tmpval}
             onChange={(e) => funcReplace(e)}
             onKeyDown={funcActionEnter}
-            onClick={pickerDate}
             readOnly={readOnly}
             min={
               rangeDate && typeData == "date"

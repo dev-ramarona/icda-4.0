@@ -1,5 +1,7 @@
 "use client";
 
+import { AssetPortal } from "@/assets/portal";
+
 // Aggregates Revenue: tabel dengan filter halaman yang sama. Per flight
 // (penerbangan fisik) atau dikelompokkan. Kolom dari format milik role.
 // Tampilan memakai komponen bersama (AssetDataTable, AssetInput,
@@ -631,81 +633,83 @@ function FlightAssetPanel({
   const showRev = columns.some((c) => c.key === "total_revenue");
   const marketing = row.marketing ?? [];
   return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end bg-slate-900/30 backdrop-blur-xs"
-      onClick={onClose}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-    >
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label="Flight detail"
-        onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-md flex-col gap-3 overflow-auto bg-slate-50 p-3 shadow-xl"
+    <AssetPortal>
+      <div
+        className="fixed inset-0 z-60 flex justify-end bg-slate-900/30 backdrop-blur-xs"
+        onClick={onClose}
+        onKeyDown={(e) => e.key === "Escape" && onClose()}
       >
-        <div className="flex items-start justify-between gap-2 rounded-xl bg-slate-100 p-3 ring ring-white">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800">
-              {String(row.airline_operating)}-
-              {String(row.flight_number_operating)} ·{" "}
-              {String(row.route_operating ?? "")}
-            </h2>
-            <p className="text-sm text-slate-500">
-              {fmtDayLong(ymdToDate(Number(row.date_operating)))}, departs{" "}
-              {fmtTime(row.time_operating)}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            autoFocus
-            aria-label="Close"
-            className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-white"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-xl bg-slate-100 p-3 text-sm ring ring-white">
-          {columns.map((c) => (
-            <div key={c.key} className="contents">
-              <dt className="text-slate-500">{c.title}</dt>
-              <dd className="text-right font-medium text-slate-800 tabular-nums">
-                {c.type === "status" ? (
-                  <StatusBadge value={String(row[c.key] ?? "")} />
-                ) : (
-                  formatValue(c, row[c.key], true)
-                )}
-              </dd>
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label="Flight detail"
+          onClick={(e) => e.stopPropagation()}
+          className="flex h-full w-full max-w-md flex-col gap-3 overflow-auto bg-slate-50 p-3 shadow-xl"
+        >
+          <div className="flex items-start justify-between gap-2 rounded-xl bg-slate-100 p-3 ring ring-white">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-800">
+                {String(row.airline_operating)}-
+                {String(row.flight_number_operating)} ·{" "}
+                {String(row.route_operating ?? "")}
+              </h2>
+              <p className="text-sm text-slate-500">
+                {fmtDayLong(ymdToDate(Number(row.date_operating)))}, departs{" "}
+                {fmtTime(row.time_operating)}
+              </p>
             </div>
-          ))}
-        </dl>
-        <div className="rounded-xl bg-slate-100 p-3 ring ring-white">
-          <h3 className="pb-2 text-sm font-semibold text-slate-600">
-            Marketing flights ({marketing.length})
-          </h3>
-          <ul className="flex flex-col divide-y divide-slate-200">
-            {marketing.map((m, i) => (
-              <li
-                key={`${m.number}-${i}`}
-                className="flex items-center justify-between gap-2 py-1.5 text-sm"
-              >
-                <span className="font-semibold text-slate-700">
-                  {String(row.airline_operating)}-{m.number}
-                </span>
-                <StatusBadge value={m.status} />
-                {showPax && (
-                  <span className="tabular-nums">
-                    {fmtNum(m.passengers)} pax
-                  </span>
-                )}
-                {showRev && (
-                  <span className="tabular-nums">{fmtRpFull(m.revenue)}</span>
-                )}
-              </li>
+            <button
+              type="button"
+              onClick={onClose}
+              autoFocus
+              aria-label="Close"
+              className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-xl bg-slate-100 p-3 text-sm ring ring-white">
+            {columns.map((c) => (
+              <div key={c.key} className="contents">
+                <dt className="text-slate-500">{c.title}</dt>
+                <dd className="text-right font-medium text-slate-800 tabular-nums">
+                  {c.type === "status" ? (
+                    <StatusBadge value={String(row[c.key] ?? "")} />
+                  ) : (
+                    formatValue(c, row[c.key], true)
+                  )}
+                </dd>
+              </div>
             ))}
-          </ul>
-        </div>
-      </aside>
-    </div>
+          </dl>
+          <div className="rounded-xl bg-slate-100 p-3 ring ring-white">
+            <h3 className="pb-2 text-sm font-semibold text-slate-600">
+              Marketing flights ({marketing.length})
+            </h3>
+            <ul className="flex flex-col divide-y divide-slate-200">
+              {marketing.map((m, i) => (
+                <li
+                  key={`${m.number}-${i}`}
+                  className="flex items-center justify-between gap-2 py-1.5 text-sm"
+                >
+                  <span className="font-semibold text-slate-700">
+                    {String(row.airline_operating)}-{m.number}
+                  </span>
+                  <StatusBadge value={m.status} />
+                  {showPax && (
+                    <span className="tabular-nums">
+                      {fmtNum(m.passengers)} pax
+                    </span>
+                  )}
+                  {showRev && (
+                    <span className="tabular-nums">{fmtRpFull(m.revenue)}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </AssetPortal>
   );
 }
