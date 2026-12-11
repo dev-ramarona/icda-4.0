@@ -60,8 +60,8 @@ export function AssetDataTable<T>({
   onRowClick?: (row: T) => void;
   // Baris yang sedang dipilih (mis. detailnya sedang dibuka di bawah tabel)
   selected?: (row: T) => boolean;
-  // Tombol aksi sticky kanan (mis. Edit); kosong = tanpa kolom aksi
-  action?: { label: string; icon?: LucideIcon; onClick: (row: T) => void };
+  // Tombol aksi sticky kanan (mis. Edit, Duplicate); kosong = tanpa kolom aksi
+  action?: RowAction<T> | RowAction<T>[];
   sort?: DataSort;
   empty?: ReactNode;
   height?: string;
@@ -75,6 +75,7 @@ export function AssetDataTable<T>({
     columns?: string[];
   };
 }) {
+  const acts = action ? (Array.isArray(action) ? action : [action]) : [];
   if (rows.length === 0)
     return (
       <AssetLayoutScrolly className="h-40 p-3">
@@ -146,7 +147,7 @@ export function AssetDataTable<T>({
                     </th>
                   );
                 })}
-                {action && (
+                {acts.length > 0 && (
                   <th className={`${TH_RIGHT} text-center`}>Action</th>
                 )}
               </tr>
@@ -179,9 +180,9 @@ export function AssetDataTable<T>({
                       {c.render(r)}
                     </td>
                   ))}
-                  {action && (
+                  {acts.length > 0 && (
                     <td className={TD_RIGHT}>
-                      <ActionButton action={action} row={r} />
+                      <ActionButtons acts={acts} row={r} />
                     </td>
                   )}
                 </tr>
@@ -232,9 +233,9 @@ export function AssetDataTable<T>({
                   ))}
                 </dl>
               </div>
-              {action && (
+              {acts.length > 0 && (
                 <div className="mt-2 flex justify-end">
-                  <ActionButton action={action} row={r} />
+                  <ActionButtons acts={acts} row={r} />
                 </div>
               )}
             </li>
@@ -245,25 +246,37 @@ export function AssetDataTable<T>({
   );
 }
 
-function ActionButton<T>({
-  action,
-  row,
-}: {
-  action: { label: string; icon?: LucideIcon; onClick: (row: T) => void };
-  row: T;
-}) {
-  const Icon = action.icon ?? PencilLine;
+export type RowAction<T> = {
+  label: string;
+  icon?: LucideIcon;
+  onClick: (row: T) => void;
+  light?: boolean; // aksi sekunder (tombol putih)
+};
+
+function ActionButtons<T>({ acts, row }: { acts: RowAction<T>[]; row: T }) {
   return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        action.onClick(row);
-      }}
-      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-sky-800 px-2.5 py-1 text-xs font-semibold text-white duration-200 hover:bg-sky-700"
-    >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {action.label}
-    </button>
+    <div className="flex items-center justify-center gap-1.5">
+      {acts.map((a) => {
+        const Icon = a.icon ?? PencilLine;
+        return (
+          <button
+            key={a.label}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              a.onClick(row);
+            }}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold duration-200 ${
+              a.light
+                ? "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+                : "bg-sky-800 text-white hover:bg-sky-700"
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            {a.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }

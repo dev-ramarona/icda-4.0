@@ -2,11 +2,9 @@
 import { AssetInput, AssetSelect } from "@/assets/input";
 import {
   ActivitySquare,
-  FileSlidersIcon,
   Heading,
   Text,
   GitCompare,
-  KeyRound,
   LayoutPanelTop,
   PlusCircleIcon,
   ShieldKeyholeIcon,
@@ -20,6 +18,7 @@ import { filtersType, rolesType } from "../../models/model";
 import { AnimatePresence, motion } from "motion/react";
 import AssetForm from "@/assets/form";
 import { ActionRole, actionState } from "../../handlers/action";
+import { KeyPicker } from "./picker";
 
 export default function FormRoles({
   actionSet,
@@ -63,10 +62,14 @@ export default function FormRoles({
   const [status, statusSet] = useState<string>("active");
   const filterBlank: filtersType = { field: "", operator: "in", value: [] };
   const [filter, filterSet] = useState<filtersType[]>([filterBlank]);
+  const [permits, permitsSet] = useState<string[]>(actionData?.permits ?? []);
+  const [formats, formatsSet] = useState<string[]>(actionData?.formats ?? []);
   const [opened, openedSet] = useState(actionData);
   if (actionData !== opened) {
     openedSet(actionData);
     statusSet(actionData?.status || "active");
+    permitsSet(actionData?.permits ?? []);
+    formatsSet(actionData?.formats ?? []);
     filterSet(
       actionData && actionData.filters.length > 0
         ? actionData.filters
@@ -227,34 +230,22 @@ export default function FormRoles({
           </div>
         </AnimatePresence>
       </div>
-      <div>
-        <div className="p-1 text-sm font-medium">Formats</div>
-        <AssetSelect
-          className="h-7 w-full"
-          titleHide={true}
-          queryKey="formats"
-          titleInput="Select formats"
-          selectVal={formatKeys}
-          queryVal={actionData?.formats}
-          multiple={true}
-        >
-          <FileSlidersIcon className="w-4 text-slate-400" />
-        </AssetSelect>
-      </div>
-      <div>
-        <div className="p-1 text-sm font-medium">Permits</div>
-        <AssetSelect
-          className="h-7 w-full"
-          titleHide={true}
-          queryKey="permits"
-          titleInput="Select permits"
-          selectVal={permitKeys}
-          queryVal={actionData?.permits}
-          multiple={true}
-        >
-          <KeyRound className="w-4 text-slate-400" />
-        </AssetSelect>
-      </div>
+      <KeyPicker
+        name="permits"
+        title="Permits"
+        mode="permit"
+        keys={permitKeys}
+        value={permits}
+        onChange={permitsSet}
+      />
+      <KeyPicker
+        name="formats"
+        title="Formats"
+        mode="format"
+        keys={formatKeys}
+        value={formats}
+        onChange={formatsSet}
+      />
       <div className="col-span-1">
         <div className="p-1 text-sm font-medium">Status</div>
         <AssetSelect

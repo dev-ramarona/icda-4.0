@@ -8,7 +8,8 @@ import { AssetCell } from "@/assets/cell";
 import { AssetDownload } from "@/assets/download";
 import AssetLayoutGrid from "@/assets/layout";
 import AssetPagination from "@/assets/pagination";
-import { AssetDataTable } from "@/assets/table";
+import { AssetDataTable, RowAction } from "@/assets/table";
+import { Copy } from "lucide-react";
 import { AssetCreateButton, AssetToolbar } from "@/assets/toolbar";
 import { HandleQueryReplace } from "@/lib/query";
 import { AssetBusy } from "@/assets/loading";
@@ -31,6 +32,7 @@ export default function ManageShell<T extends object>({
   canUpdate,
   canDownload,
   toEdit,
+  toCopy,
   renderForm,
 }: {
   tab: UserTab;
@@ -44,6 +46,7 @@ export default function ManageShell<T extends object>({
   canUpdate: boolean;
   canDownload: boolean;
   toEdit?: (row: T) => T; // mis. kosongkan password sebelum edit
+  toCopy?: (row: T) => T; // isi form Create dari baris ini (Duplicate)
   renderForm: (
     data: T | undefined,
     set: React.Dispatch<React.SetStateAction<T | undefined>>,
@@ -56,6 +59,19 @@ export default function ManageShell<T extends object>({
     ? Object.keys(rows[0]).filter((k) => !HIDDEN.includes(k) && k !== firstKey)
     : [];
   const value = (row: T, k: string) => (row as Record<string, unknown>)[k];
+  const actions: RowAction<T>[] = [];
+  if (canUpdate)
+    actions.push({
+      label: "Edit",
+      onClick: (r) => formSet(toEdit ? toEdit(r) : r),
+    });
+  if (canCreate && toCopy)
+    actions.push({
+      label: "Duplicate",
+      icon: Copy,
+      light: true,
+      onClick: (r) => formSet(toCopy(r)),
+    });
 
   return (
     <AssetLayoutGrid label={meta.title}>
@@ -116,14 +132,7 @@ export default function ManageShell<T extends object>({
                 <AssetCell name={k} value={value(r, k)} />
               ),
           }))}
-          action={
-            canUpdate
-              ? {
-                  label: "Edit",
-                  onClick: (r) => formSet(toEdit ? toEdit(r) : r),
-                }
-              : undefined
-          }
+          action={actions}
         />
 
         <AssetPagination

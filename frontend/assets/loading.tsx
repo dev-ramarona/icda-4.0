@@ -73,8 +73,9 @@ export function AssetLoadingMini({
   );
 }
 
-// Bagian yang sedang dimuat: diredupkan + tidak bisa diklik, loader di
-// tengah layar (di luar bagian yang diredupkan)
+// Bagian yang sedang dimuat: diburamkan + tidak bisa diklik, loader di
+// tengah layar (di luar bagian yang diburamkan). Dipakai untuk filter,
+// pagination, dan pindah halaman (AssetRouteBusy) supaya tampilannya sama.
 export function AssetBusy({
   busy,
   children,
@@ -89,7 +90,7 @@ export function AssetBusy({
       <AssetLoading show={busy} size="sm" />
       <div
         aria-busy={busy}
-        className={`duration-200 ${busy ? "pointer-events-none opacity-50" : ""} ${className}`}
+        className={`duration-200 ${busy ? "pointer-events-none opacity-60 blur-[2px] select-none" : ""} ${className}`}
       >
         {children}
       </div>

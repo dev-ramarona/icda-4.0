@@ -54,7 +54,7 @@ export default function AssetForm<T>({
         <AnimatePresence>
           <motion.form
             layout
-            className={`grid h-fit w-5/6 gap-3 rounded-xl bg-slate-100 p-3 md:max-w-160 ${
+            className={`grid h-fit max-h-[92vh] w-5/6 gap-3 overflow-y-auto rounded-xl bg-slate-100 p-3 md:max-w-160 ${
               !actionData ? "translate-x-10" : ""
             } ${className ?? ""}`}
             action={actionForm}

@@ -49,6 +49,13 @@ export default function RolesView({
       canCreate={canCreate}
       canUpdate={canUpdate}
       canDownload={canDownload}
+      // Role baru dari role yang ada: semua isi disalin, key dikosongkan
+      toCopy={(r) => ({
+        ...r,
+        key: "",
+        title: `${r.title} (copy)`,
+        createn: true,
+      })}
       renderForm={(data, set) => (
         <FormRoles
           actionData={data}
