@@ -29,7 +29,9 @@ var JWTrefresh string
 func GetAllenv() {
 	MongoDomain = os.Getenv("MONGO_DOMAIN")
 	MongoDBName = os.Getenv("MONGO_DB_NAME")
-	PortActive = os.Getenv("PORT")
+	// BACKEND_PORT, bukan PORT: PORT sering sudah diset di env sistem server
+	// dan godotenv.Load tidak menimpa env yang sudah ada
+	PortActive = os.Getenv("BACKEND_PORT")
 	IntApiKey = os.Getenv("INTERNAL_API_KEY")
 	JWTaccess = os.Getenv("JWT_ACCESS_SECRET")
 	JWTrefresh = os.Getenv("JWT_REFRESH_SECRET")
