@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { payloadJWT } from "@/lib/session";
 import { ActionLogout } from "@/lib/logout";
 import Link from "next/link";
+import { menuHref } from "@/lib/permit";
 import { usePathname } from "next/navigation";
 import { LayoutGrid } from "lucide-react";
 import AssetButton from "./button";
@@ -98,7 +99,7 @@ export default function AssetNavbar({
             return (
               <Link
                 key={idx}
-                href={"/private" + val.path}
+                href={menuHref(val.path, verifyToken.permitkey)}
                 onClick={() => isopenSet(false)}
               >
                 <AssetButton

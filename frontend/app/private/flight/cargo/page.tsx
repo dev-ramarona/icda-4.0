@@ -2,7 +2,12 @@ import AssetHeader from "@/assets/header";
 import { AssetLinkSegment } from "@/assets/segmented";
 import AssetLayoutGrid from "@/assets/layout";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
-import { LibHasPermit, PermitCargo, PermitFlight } from "@/lib/permit";
+import {
+  flightHome,
+  LibHasPermit,
+  PermitCargo,
+  PermitFlight,
+} from "@/lib/permit";
 import { RevenueQuery } from "../models/revenue";
 import { activeDate } from "../handlers/revenue";
 import {
@@ -47,7 +52,14 @@ export default async function Page(props: {
     <AssetHeader
       icon="plane"
       crumbs={[
-        { label: "Flight data", href: "/private/flight" },
+        {
+          label: "Flight data",
+          // ke halaman pertama yang boleh dibuka (tanpa redirect server)
+          href:
+            flightHome(token.permitkey) === "/private/flight/cargo"
+              ? undefined
+              : flightHome(token.permitkey),
+        },
         { label: "Cargo" },
       ]}
       title="Cargo"

@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
 import AssetHeader from "@/assets/header";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
-import { LibHasPermit, PermitCargo, PermitFlight } from "@/lib/permit";
+import {
+  flightHome,
+  LibHasPermit,
+  PermitCargo,
+  PermitFlight,
+} from "@/lib/permit";
 import { queryFlightType } from "../models/model";
 import { ManifestQuery } from "../models/manifest";
 import { GetManifestInsight, GetManifestOptions } from "../handlers/manifest";
@@ -44,7 +49,14 @@ export default async function Page(props: {
     <AssetHeader
       icon="plane"
       crumbs={[
-        { label: "Flight data", href: "/private/flight" },
+        {
+          label: "Flight data",
+          // ke halaman pertama yang boleh dibuka (tanpa redirect server)
+          href:
+            flightHome(token.permitkey) === "/private/flight/manifest"
+              ? undefined
+              : flightHome(token.permitkey),
+        },
         { label: "Manifest" },
       ]}
       title="Manifest"

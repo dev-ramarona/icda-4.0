@@ -44,3 +44,31 @@ export const PermitProcess = {
   psglstView: "PMT:PROCESS:PSGLST:DATA:VIEW",
   psglstRun: "PMT:PROCESS:PSGLST:DATA:CREATE",
 };
+
+// Halaman pertama Flight data yang boleh dibuka (Revenue -> Manifest -> Cargo).
+// Link menu langsung ke sini, bukan ke /private/flight yang lalu di-redirect
+// server: redirect saat navigasi membuat Next mengosongkan halaman dulu
+// (layar blank tanpa loader) sebelum halaman tujuan muncul.
+export function flightHome(permitkey: string[] | undefined) {
+  const can = (...keys: string[]) => LibHasPermit(permitkey, ...keys);
+  if (
+    can(
+      PermitFlight.insight,
+      PermitFlight.aggregates,
+      PermitFlight.revenueDetail,
+    )
+  )
+    return "/private/flight";
+  if (can(PermitFlight.manifestDetail)) return "/private/flight/manifest";
+  if (can(PermitCargo.insight, PermitCargo.aggregates))
+    return "/private/flight/cargo";
+  return "/private/flight";
+}
+
+// Href menu (navbar & beranda) dari path menu di DB, tanpa melewati redirect
+export function menuHref(path: string, permitkey: string[] | undefined) {
+  const seg = path.replace(/^\/+|\/+$/g, "");
+  if (seg === "flight") return flightHome(permitkey);
+  if (seg === "process") return "/private/process/psglst";
+  return "/private/" + seg;
+}

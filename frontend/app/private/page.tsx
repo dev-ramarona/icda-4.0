@@ -3,6 +3,7 @@ import { ChevronRight, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { AssetIconMenu } from "@/assets/icon";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
+import { menuHref } from "@/lib/permit";
 
 export const metadata = { title: "Home" };
 
@@ -36,7 +37,7 @@ export default async function Page() {
               <Link
                 className="flex h-48 flex-col items-start justify-between rounded-xl bg-slate-100 p-3 ring ring-white backdrop-blur-md duration-300 hover:-translate-y-1 hover:shadow-lg"
                 key={val.key || idx}
-                href={"/private" + val.path}
+                href={menuHref(val.path, verifyToken.permitkey)}
               >
                 <div>
                   <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-cyan-200">
