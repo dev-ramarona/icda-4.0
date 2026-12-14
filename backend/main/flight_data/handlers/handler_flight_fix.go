@@ -34,6 +34,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -467,9 +468,23 @@ func DetailsUpload(c *gin.Context) {
 	}
 
 	// Nilai wajar per rute (revenue) untuk peringatan anomali
+	// Hanya rute yang nilai fare/tax-nya benar-benar diubah file ini
 	medians := map[string]map[string]float64{}
 	if mode.status == "slsrpt" {
-		medians = routeMedians(ctx, table, current)
+		changed := map[string]bson.M{}
+		for _, r := range rows {
+			doc, ok := current[r.key]
+			if !ok {
+				continue
+			}
+			for _, k := range fixAmountFields {
+				if v, ok := r.values[k]; ok && !fixSame(v, doc[k]) {
+					changed[r.key] = doc
+					break
+				}
+			}
+		}
+		medians = routeMedians(ctx, table, changed)
 	}
 	warn := func(line int, key, reason string) {
 		if len(out.Warnings) < fixErrorRows {
@@ -632,6 +647,9 @@ func routeKey(doc bson.M) string { return fixText(doc["airlfl"]) + "|" + fixText
 // routeMedians: nilai tengah fare/tax per airline + rute, 90 hari sebelum
 // tanggal terbang terakhir di file, dari data yang tidak error (nilai > 0).
 // Rute dengan kurang dari 5 data tidak dipakai (terlalu sedikit pembanding).
+// Batas waktu pembanding median per upload
+const medianBudget = 20 * time.Second
+
 func routeMedians(ctx context.Context, table *mongo.Collection, docs map[string]bson.M) map[string]map[string]float64 {
 	out := map[string]map[string]float64{}
 	routes := map[string]bson.M{}
@@ -654,31 +672,59 @@ func routeMedians(ctx context.Context, table *mongo.Collection, docs map[string]
 	for _, f := range fixAmountFields {
 		project[f] = 1
 	}
+	// Paralel (maks 6) dan dibatasi waktu: rute yang belum selesai dalam
+	// batas waktu tidak diberi pembanding median (batas keras & perbandingan
+	// dengan nilai lama tetap jalan), jadi preview tidak pernah menggantung.
+	budget, stop := context.WithTimeout(ctx, medianBudget)
+	defer stop()
+	var (
+		mu  sync.Mutex
+		wg  sync.WaitGroup
+		sem = make(chan struct{}, 6)
+	)
 	for key, r := range routes {
-		// Data benar = bukan NOT CLEAR (kebanyakan baris tidak punya slsrpt)
-		find := bson.M{"airlfl": r["airlfl"], "routfl": r["routfl"], "slsrpt": bson.M{"$ne": "NOT CLEAR"},
-			"datefl": bson.M{"$gte": int32(from), "$lte": last}}
-		cur, err := table.Find(ctx, find, options.Find().SetProjection(project).SetLimit(3000))
-		if err != nil {
-			continue
-		}
-		var xs []bson.M
-		if err := cur.All(ctx, &xs); err != nil {
-			continue
-		}
-		out[key] = map[string]float64{}
-		for _, f := range fixAmountFields {
-			vals := []float64{}
-			for _, x := range xs {
-				if v, ok := fixFloat(x[f]); ok && v > 0 {
-					vals = append(vals, v)
+		wg.Add(1)
+		go func(key string, r bson.M) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-budget.Done():
+				return
+			}
+			defer func() { <-sem }()
+			// Data benar = bukan NOT CLEAR (kebanyakan baris tidak punya slsrpt).
+			// Index airlfl_1_routfl_1_datefl_1 (handlerMaster.EnsureIndexes).
+			find := bson.M{"airlfl": r["airlfl"], "routfl": r["routfl"], "slsrpt": bson.M{"$ne": "NOT CLEAR"},
+				"datefl": bson.M{"$gte": int32(from), "$lte": last}}
+			cur, err := table.Find(budget, find, options.Find().SetProjection(project).SetLimit(3000))
+			if err != nil {
+				return
+			}
+			var xs []bson.M
+			if err := cur.All(budget, &xs); err != nil {
+				return
+			}
+			med := map[string]float64{}
+			for _, f := range fixAmountFields {
+				vals := []float64{}
+				for _, x := range xs {
+					if v, ok := fixFloat(x[f]); ok && v > 0 {
+						vals = append(vals, v)
+					}
+				}
+				if len(vals) >= 5 {
+					slices.Sort(vals)
+					med[f] = vals[len(vals)/2]
 				}
 			}
-			if len(vals) >= 5 {
-				slices.Sort(vals)
-				out[key][f] = vals[len(vals)/2]
-			}
-		}
+			mu.Lock()
+			out[key] = med
+			mu.Unlock()
+		}(key, r)
+	}
+	wg.Wait()
+	if budget.Err() != nil {
+		log.Printf("upload perbaikan: median rute dihentikan setelah %v (%d/%d rute)", medianBudget, len(out), len(routes))
 	}
 	return out
 }

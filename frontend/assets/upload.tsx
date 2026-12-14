@@ -77,9 +77,19 @@ export function AssetUploadPanel<T>({
   const send = (save: boolean) => {
     if (!file) return;
     start(async () => {
-      const out = await run(file, save, checked);
-      resSet(out);
-      if (save && out.data && describe(out.data).saved) onSaved?.();
+      // Koneksi terputus (mis. load balancer menutup request yang lama)
+      // = pesan di panel, bukan halaman error
+      try {
+        const out = await run(file, save, checked);
+        resSet(out);
+        if (save && out.data && describe(out.data).saved) onSaved?.();
+      } catch {
+        resSet({
+          error: save
+            ? "The connection was cut before the server answered. Check the data before saving again: it may already be saved."
+            : "The connection was cut before the server answered. Try Preview again.",
+        });
+      }
     });
   };
   const blocked = !view

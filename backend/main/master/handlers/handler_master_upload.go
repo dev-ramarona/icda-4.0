@@ -69,9 +69,31 @@ func syncJoin(ctx context.Context, _ bson.M, doc bson.M) (int64, error) {
 func EnsureIndexes() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	table := handlerPublic.Client.Database(handlerPublic.MongoDBName).Collection("psglst_psgsmr")
-	if _, err := table.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "prmkey", Value: 1}}}); err != nil {
-		log.Printf("index psglst_psgsmr prmkey gagal dibuat: %v", err)
+	db := handlerPublic.Client.Database(handlerPublic.MongoDBName)
+	// Sudah ada = tidak dibuat ulang (CreateOne idempoten untuk key yang sama)
+	indexes := []struct {
+		col  string
+		keys bson.D
+		why  string
+	}{
+		{"psglst_psgsmr", bson.D{{Key: "prmkey", Value: 1}}, "sync join/charter"},
+		// Format Revenue Error + jumlah per format: slsrpt + tanggal
+		// (pasangan mnfest_1_datefl_1 untuk Manifest sudah ada)
+		{"psglst_psgdtl", bson.D{{Key: "slsrpt", Value: 1}, {Key: "datefl", Value: 1}}, "revenue error list"},
+		// Upload perbaikan revenue: median fare/tax per airline + rute, 90 hari
+		{"psglst_psgdtl", bson.D{{Key: "airlfl", Value: 1}, {Key: "routfl", Value: 1}, {Key: "datefl", Value: 1}}, "fix upload route median"},
+		// Upload perbaikan manifest: tiket/coupon dipakai penumpang lain
+		{"psglst_psgdtl", bson.D{{Key: "tktnvc", Value: 1}, {Key: "cpnbvc", Value: 1}}, "fix upload duplicate ticket"},
+	}
+	for _, ix := range indexes {
+		start := time.Now()
+		if _, err := db.Collection(ix.col).Indexes().CreateOne(ctx, mongo.IndexModel{Keys: ix.keys}); err != nil {
+			log.Printf("index %s %v (%s) gagal dibuat: %v", ix.col, ix.keys, ix.why, err)
+			continue
+		}
+		if d := time.Since(start); d > time.Second {
+			log.Printf("index %s %v (%s) dibuat dalam %v", ix.col, ix.keys, ix.why, d.Round(time.Second))
+		}
 	}
 }
 
