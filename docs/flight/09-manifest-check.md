@@ -124,7 +124,7 @@ Insight (`/manifest-insight`) mengirim `check` (angka C / P / NC per station) un
    `PMT:FLIGHT:MANIFEST:CHECK:UPDATE` tidak dipakai lagi; hapus kalau sudah sempat di-import.
 2. Deploy backend + frontend. Index `mnfest_mnfchk` dibuat otomatis saat backend start. Bucket GridFS dibuat
    otomatis saat file pertama di-upload.
-3. **Backfill summary** supaya `suslst` terisi: tombol **Build all dates** di halaman Process, atau
+3. **Backfill summary** supaya `suslst` terisi: tombol **Rebuild all dates** di halaman Process (sekali, supaya tanggal yang sudah dibangun sebelum fitur ini ikut terisi), atau
    `backend.exe mnfsmr -from <tanggal data pertama> -to <kemarin>`. Sebelum itu, Suspect di tanggal lama 0.
 
 Uji: `go test ./main/process/mnfsmr/... ./main/flight_data/handlers`. Dengan DB:

@@ -20,6 +20,8 @@ function targetPath(target: string): string | null {
     return "/icda/v1/flight/cargo-aggregates/download";
   const user = /^user-(account|role|format|permit|log)$/.exec(target);
   if (user) return `/icda/v1/user/download/${user[1]}`;
+  const template = /^master-template-([A-Z0-9]+)$/.exec(target);
+  if (template) return `/icda/v1/master/template/${template[1]}`;
   const master = /^master-([A-Z0-9]+)$/.exec(target);
   if (master) return `/icda/v1/master/download/${master[1]}`;
   return null;

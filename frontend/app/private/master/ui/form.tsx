@@ -128,6 +128,11 @@ export default function FormMaster({
         })}
       </div>
 
+      {table.sync_note && (
+        <div className="col-span-1 rounded-lg bg-sky-50 px-2.5 py-2 text-xs text-sky-900 ring-1 ring-sky-200 md:col-span-2">
+          {table.sync_note}
+        </div>
+      )}
       {!create && hasHistory && (
         <div className="col-span-1 text-xs text-slate-500 md:col-span-2">
           The previous value is kept in the history column, the same way the old

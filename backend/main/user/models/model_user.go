@@ -210,4 +210,4 @@ type UserLogChange struct {
 }
 
 // Aksi log yang valid
-var LogActions = []string{"LOGIN", "LOGIN_FAILED", "PASSWORD", "VIEW", "DOWNLOAD", "CREATE", "UPDATE"}
+var LogActions = []string{"LOGIN", "LOGIN_FAILED", "PASSWORD", "VIEW", "DOWNLOAD", "CREATE", "UPDATE", "DELETE"}

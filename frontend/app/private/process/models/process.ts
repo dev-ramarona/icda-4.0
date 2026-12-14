@@ -68,6 +68,7 @@ export type MnfsmrJob = {
   datefr: number; // YYMMDD
   dateto: number;
   datenw: number; // tanggal yang terakhir selesai
+  mode?: "" | "missing" | "full"; // missing = hanya tanggal yang belum lengkap
   totday: number;
   dayfin: number;
   totflt: number;

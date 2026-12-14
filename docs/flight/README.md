@@ -15,6 +15,7 @@ Semua aturan di sini adalah perilaku yang benar-benar berjalan di 7.1, bukan usu
 | [07-manifest-cases.md](07-manifest-cases.md) | Halaman Manifest: insight per kasus sesuai format role (ticket, infant, paper, bagasi & EBT, surcharge, seat assignment, WCHR, IR, crew, Jeddah, booked vs flown, data check) |
 | [08-manifest-summary.md](08-manifest-summary.md) | Summary per flight `mnfest_mnfsmr` yang dibaca insight Manifest: field, kapan dibangun, rebuild & backfill |
 | [09-manifest-check.md](09-manifest-check.md) | Pemeriksaan kupon Suspect (Surcharge): admin isi kolom sheet, station kirim settlement + bukti (GridFS), status NC / P / C, CSV |
+| [10-join-charter.md](10-join-charter.md) | Master Join Flight & Charter: siapa yang boleh mengubah, sinkron flnbjn ke psgdtl/psgsmr, upload CSV |
 
 ## Ringkasan dalam 10 baris
 

@@ -41,6 +41,8 @@ export default async function Page(props: {
       total={res.total}
       error={res.error}
       querys={querys}
+      // ?upload=1 (tombol pintas di Flight Revenue): panel upload langsung terbuka
+      openUpload={q.upload === "1"}
     />
   );
 }

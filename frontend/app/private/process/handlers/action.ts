@@ -47,15 +47,24 @@ export async function ActionProcessRefresh() {
 }
 
 // Bangun summary manifest untuk semua tanggal (psgdtl pertama s/d kemarin)
-export async function ActionMnfsmrRun(): Promise<{
+// missing = hanya tanggal yang belum lengkap; false = bangun ulang semua
+export async function ActionMnfsmrRun(missing: boolean): Promise<{
   status?: MnfsmrJob;
   error?: string;
+  nothing?: boolean; // semua tanggal sudah lengkap, tidak ada yang dijalankan
+  message?: string;
 }> {
   const token = await getAccessToken();
-  const res = await backendFetch<{ status?: MnfsmrJob; error?: string }>(
-    "/icda/v1/process/mnfsmr/run",
-    { accessToken: token, method: "POST", body: { all: true } },
-  );
+  const res = await backendFetch<{
+    status?: MnfsmrJob;
+    error?: string;
+    nothing?: boolean;
+    message?: string;
+  }>("/icda/v1/process/mnfsmr/run", {
+    accessToken: token,
+    method: "POST",
+    body: { all: true, missing },
+  });
   if (!res.ok) {
     if (res.status == 0) return { error: "Server offline" };
     return {

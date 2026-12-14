@@ -373,4 +373,11 @@ var marketingItem = bson.M{
 	"status":     "$flight_status",
 	"passengers": "$total_passenger",
 	"revenue":    "$total_revenue",
+	// Rincian per marketing untuk tampilan pivot Aggregates
+	"key":       "$primary_key",
+	"nta":       "$total_fare_nta",
+	"yq":        "$total_taxes_yq",
+	"yr":        "$total_taxes_yr",
+	"q":         "$total_fare_q",
+	"ancillary": "$total_fare_ancillary",
 }

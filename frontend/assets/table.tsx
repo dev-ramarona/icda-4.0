@@ -45,6 +45,7 @@ export function AssetDataTable<T>({
   rowKey,
   onRowClick,
   selected,
+  rowClass,
   action,
   sort,
   empty = "No data found.",
@@ -60,6 +61,8 @@ export function AssetDataTable<T>({
   onRowClick?: (row: T) => void;
   // Baris yang sedang dipilih (mis. detailnya sedang dibuka di bawah tabel)
   selected?: (row: T) => boolean;
+  // Kelas tambahan per baris (mis. sub-baris / subtotal pivot)
+  rowClass?: (row: T) => string;
   // Tombol aksi sticky kanan (mis. Edit, Duplicate); kosong = tanpa kolom aksi
   action?: RowAction<T> | RowAction<T>[];
   sort?: DataSort;
@@ -164,7 +167,7 @@ export function AssetDataTable<T>({
                       : undefined
                   }
                   aria-selected={selected ? selected(r) : undefined}
-                  className={`duration-200 ${
+                  className={`duration-200 ${rowClass?.(r) ?? ""} ${
                     selected?.(r)
                       ? "bg-sky-100 shadow-[inset_3px_0_0_var(--color-sky-700)]"
                       : ""
@@ -197,7 +200,7 @@ export function AssetDataTable<T>({
           {rows.map((r, i) => (
             <li
               key={rowKey(r, i)}
-              className={`rounded-xl bg-slate-100 p-3 ${
+              className={`rounded-xl bg-slate-100 p-3 ${rowClass?.(r) ?? ""} ${
                 selected?.(r) ? "ring-2 ring-sky-700" : "ring ring-white"
               }`}
             >
@@ -251,6 +254,7 @@ export type RowAction<T> = {
   icon?: LucideIcon;
   onClick: (row: T) => void;
   light?: boolean; // aksi sekunder (tombol putih)
+  danger?: boolean; // aksi yang menghapus (tombol merah muda)
 };
 
 function ActionButtons<T>({ acts, row }: { acts: RowAction<T>[]; row: T }) {
@@ -267,9 +271,11 @@ function ActionButtons<T>({ acts, row }: { acts: RowAction<T>[]; row: T }) {
               a.onClick(row);
             }}
             className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold duration-200 ${
-              a.light
-                ? "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
-                : "bg-sky-800 text-white hover:bg-sky-700"
+              a.danger
+                ? "bg-white text-red-700 ring-1 ring-red-200 hover:bg-red-50"
+                : a.light
+                  ? "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+                  : "bg-sky-800 text-white hover:bg-sky-700"
             }`}
           >
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />

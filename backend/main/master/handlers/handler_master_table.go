@@ -63,6 +63,7 @@ var (
 	upper   opt = func(f *modelMaster.Field) { f.Upper = true }
 	virtual opt = func(f *modelMaster.Field) { f.Virtual = true }
 	distinc opt = func(f *modelMaster.Field) { f.OptionsFrom = true }
+	noZero  opt = func(f *modelMaster.Field) { f.NoZero = true }
 )
 
 func maxLen(n int) opt  { return func(f *modelMaster.Field) { f.Max = n } }
@@ -150,13 +151,18 @@ var tables = []modelMaster.Table{
 			text("prmkey", "Primary key"),
 			with(date("datefl", "Date flown"), isKey),
 			fAirline(isKey),
-			fFlight(isKey),
+			fFlight(isKey, noZero),
 			fRoute(isKey),
 			fUpdtby,
 		},
-		DateField: "datefl", KeyEdit: true,
-		Search: []string{"prmkey", "airlfl", "flnbfl", "routfl"},
-		Sort:   bson.D{{Key: "datefl", Value: -1}, {Key: "prmkey", Value: 1}},
+		DateField: "datefl", KeyEdit: true, Upload: true,
+		// Flight di daftar: region REG Charter + fare/tax 0 di data penumpang
+		// (nilai asli dicadangkan, kembali lagi kalau charter dikoreksi)
+		AfterSave: syncCharter,
+		Delete:    true, OnDelete: removeCharter,
+		SyncNote: "Saving sets the region of this flight to REG Charter and its fare and tax to 0 in the passenger data. The original values are kept, so correcting the flight, route or date puts the old flight back as it was.",
+		Search:   []string{"prmkey", "airlfl", "flnbfl", "routfl"},
+		Sort:     bson.D{{Key: "datefl", Value: -1}, {Key: "prmkey", Value: 1}},
 		Prmkey: func(d bson.M) string {
 			return str(d["airlfl"]) + str(d["flnbfl"]) + str(d["routfl"]) + str(d["datefl"])
 		},
@@ -169,16 +175,21 @@ var tables = []modelMaster.Table{
 			text("prmkey", "Primary key"),
 			with(date("datefl", "Date flown"), isKey),
 			fAirline(isKey),
-			fFlight(isKey),
+			fFlight(isKey, noZero),
 			fAirport("depart", "Departure", isKey),
 			fAirport("arrivl", "Arrival", edit, req),
-			with(text("flnbjn", "Join to flight"), edit, req, upper, maxLen(5), pattern(patFlight), hint("e.g 940")),
+			with(text("flnbjn", "Join to flight"), edit, req, upper, noZero, maxLen(5), pattern(patFlight), hint("e.g 940")),
 			with(num("totpax", "Total pax", kInt, modelMaster.TypeInt32), edit),
 			with(text("statjn", "Status join"), edit, upper, maxLen(20)),
 		},
-		DateField: "datefl",
-		Search:    []string{"prmkey", "airlfl", "flnbfl", "flnbjn", "depart", "arrivl"},
-		Sort:      bson.D{{Key: "datefl", Value: -1}, {Key: "prmkey", Value: 1}},
+		DateField: "datefl", Upload: true,
+		// Sama dengan upload Join Flight web lama: flnbjn ikut diisi di data
+		// penumpang yang sudah diproses, jadi tanggal lama (> H-4) juga benar
+		AfterSave: syncJoin,
+		Delete:    true, OnDelete: removeJoin,
+		SyncNote: "Saving also sets the join flight on passengers already processed for this flight and date (Revenue groups by it).",
+		Search:   []string{"prmkey", "airlfl", "flnbfl", "flnbjn", "depart", "arrivl"},
+		Sort:     bson.D{{Key: "datefl", Value: -1}, {Key: "prmkey", Value: 1}},
 		Prmkey: func(d bson.M) string {
 			return str(d["airlfl"]) + str(d["flnbfl"]) + str(d["depart"]) + str(d["datefl"])
 		},

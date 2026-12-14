@@ -35,6 +35,7 @@ func main() {
 	go handlerFlight.EnsureCargoIndexes() // koleksi baru, tidak menunda start server
 	go handlerPublic.EnsureLogIndexes()
 	go handlerFlight.EnsureManifestIndexes() // index kasus manifest di psglst_psgdtl
+	go handlerMaster.EnsureIndexes()         // index prmkey psglst_psgsmr (sinkron Join Flight)
 	handlerProcess.Setup()
 	r := gin.Default()
 	vOne := r.Group("/icda/v1")
@@ -143,6 +144,11 @@ func main() {
 		master.POST("/create/:sub", audit("CREATE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:CREATE", "sub"), handlerMaster.Create)
 		master.PATCH("/update/:sub", audit("UPDATE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:UPDATE", "sub"), handlerMaster.Update)
 		master.GET("/download/:sub", audit("DOWNLOAD", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:DOWNLOAD", "sub"), handlerMaster.Download)
+		// Upload CSV (Charter, Join Flight): permit CREATE di sini, UPDATE dicek handler
+		master.GET("/template/:sub", handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:CREATE", "sub"), handlerMaster.Template)
+		// Hapus record (Charter, Join Flight): permit UPDATE, data penumpang dikembalikan dulu
+		master.POST("/delete/:sub", audit("DELETE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:UPDATE", "sub"), handlerMaster.Delete)
+		master.POST("/upload/:sub", audit("CREATE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:CREATE", "sub"), handlerMaster.Upload)
 	}
 
 	// Proses batch (port dari web lama). Saat ini psglst saja.

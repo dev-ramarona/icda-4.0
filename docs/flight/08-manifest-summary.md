@@ -50,9 +50,16 @@ Tidak ada jadwal otomatis. Tiga jalur, semua memakai fungsi yang sama:
 1. **Otomatis setelah Process psglst.** Setelah proses selesai menulis psgdtl, summary dibangun ulang untuk
    tanggal + airline (+ departure / flight kalau proses dibatasi) yang baru diproses, termasuk Retry / Ignore.
    Hasilnya tampil di panel Status ("Manifest summary updated: N flights").
-2. **Tombol "Build all dates"** di halaman Process › Passenger list, panel **Manifest summary** paling bawah.
-   Membangun semua tanggal, dari tanggal flight pertama di `psglst_psgdtl` sampai kemarin (body `{"all": true}`).
-   Dipakai sekali setelah deploy. Berjalan di background dengan progres per tanggal, ada konfirmasi sebelum mulai.
+2. **Tombol di halaman Process › Passenger list**, panel **Manifest summary** paling bawah. Rentangnya dari
+   tanggal flight pertama di `psglst_psgdtl` sampai kemarin. Dua pilihan:
+   - **Build missing dates** (body `{"all": true, "missing": true}`): hanya tanggal yang belum lengkap. Satu
+     tanggal dianggap lengkap kalau jumlah baris psgdtl tanggal itu sama dengan `srcrow` di `mnfest_mnflog`.
+     Jadi yang dibangun: tanggal yang belum pernah dibangun, yang baru sebagian (rebuild satu flight setelah
+     proses), dan yang datanya berubah sejak dibangun. Kalau semua sudah lengkap, tidak ada yang dijalankan
+     (respon `{"nothing": true}`) dan panel menampilkan "Nothing to do".
+   - **Rebuild all dates** (body `{"all": true}`): semua tanggal dibangun ulang, juga yang sudah lengkap. Ada
+     konfirmasi. Dipakai kalau aturan summary berubah (mis. rumus Suspect).
+   Berjalan di background dengan progres per tanggal.
    Butuh `PMT:PROCESS:PSGLST:DATA:CREATE`, tercatat di activity log (`CREATE PROCESS MNFSMR`). Panel menampilkan
    jumlah tanggal yang sudah dibangun (tertua – terbaru). Endpoint yang sama masih menerima `datefr`/`dateto`.
 3. **Backfill dari command line** (untuk mengisi semua data lama, sekali):
@@ -86,8 +93,8 @@ Uji: `go test ./main/process/mnfsmr/...` (perhitungan tanpa DB) dan
 ## 5. Pindah ke server
 1. Deploy backend + frontend baru.
 2. Backend start → index summary dibuat otomatis.
-3. Klik **Build all dates** di halaman Process (paling bawah), atau lewat CLI:
+3. Klik **Build missing dates** di halaman Process (paling bawah), atau lewat CLI:
    `backend.exe mnfsmr -from <tanggal data pertama> -to <kemarin>`. Kalau terhenti (mis. backend restart), klik lagi:
-   semua tanggal di-upsert ulang, aman diulang.
+   hanya tanggal yang belum selesai yang dilanjutkan.
 4. Setelah itu summary terisi sendiri tiap kali Process jalan. Data yang masih diproses web lama tidak
    memperbarui summary: untuk tanggal itu pakai CLI dengan rentang tanggalnya, sampai web lama dimatikan.

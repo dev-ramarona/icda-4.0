@@ -73,6 +73,8 @@ func Tables(c *gin.Context) {
 
 			CanDownload: hasPermit(claims.PermitKey, permitDownload(t.Sub)),
 		}
+		meta.CanUpload = t.Upload && meta.CanCreate && meta.CanUpdate
+		meta.CanDelete = t.Delete && meta.CanUpdate
 		// Salin fields supaya isi Options tidak mengubah definisi global
 		meta.Fields = slices.Clone(t.Fields)
 		for i, f := range meta.Fields {
@@ -271,7 +273,7 @@ func Create(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menyimpan data"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "data dibuat"})
+	afterSave(c, t, nil, doc, "data dibuat")
 }
 
 // ---------------------------------------------------------------
@@ -302,8 +304,7 @@ func Update(c *gin.Context) {
 	}
 
 	// Hanya field edit (dan key kalau tabel mengizinkan) yang diambil dari body
-	set := bson.M{}
-	keyChanged := false
+	values := bson.M{}
 	for _, f := range t.Fields {
 		if f.Virtual || !(f.Edit || (f.IsKey && t.KeyEdit)) {
 			continue
@@ -313,37 +314,12 @@ func Update(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		if !same(v, old[f.Key]) {
-			set[f.Key] = v
-			keyChanged = keyChanged || f.IsKey
-		}
+		values[f.Key] = v
 	}
+	set, merged, keyChanged := changeSet(t, old, values, claims.Username, t.KeyEdit)
 	if len(set) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "tidak ada perubahan"})
 		return
-	}
-
-	if t.History != nil {
-		entry := fmt.Sprintf("%d@%s", today(), t.History(old))
-		if prev := str(old["hstory"]); prev != "" {
-			entry = prev + "|" + entry
-		}
-		set["hstory"] = entry
-	}
-
-	// Dokumen gabungan untuk menghitung prmkey & field turunan
-	merged := bson.M{}
-	for k, v := range old {
-		merged[k] = v
-	}
-	for k, v := range set {
-		merged[k] = v
-	}
-	stamp(t, merged, claims.Username, false)
-	for _, k := range []string{"prmkey", "depart", "flhour", "floath", "datend", "dateup", "updtby", "scdkey"} {
-		if v, ok := merged[k]; ok && !same(v, old[k]) {
-			set[k] = v
-		}
 	}
 
 	if keyChanged {
@@ -368,7 +344,68 @@ func Update(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal menyimpan data"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "data diubah"})
+	afterSave(c, t, old, merged, "data diubah")
+}
+
+// changeSet: field yang berubah dibanding dokumen lama (values = nilai yang
+// sudah di-parse), ditambah riwayat (hstory) dan field turunan. keys = field
+// key ikut dibandingkan. Dipakai Update dan upload CSV.
+func changeSet(t modelMaster.Table, old, values bson.M, username string, keys bool) (set, merged bson.M, keyChanged bool) {
+	set = bson.M{}
+	for _, f := range t.Fields {
+		v, ok := values[f.Key]
+		if !ok || f.Virtual || !(f.Edit || (f.IsKey && keys)) {
+			continue
+		}
+		if !same(v, old[f.Key]) {
+			set[f.Key] = v
+			keyChanged = keyChanged || f.IsKey
+		}
+	}
+	if len(set) == 0 {
+		return set, old, false
+	}
+	if t.History != nil {
+		entry := fmt.Sprintf("%d@%s", today(), t.History(old))
+		if prev := str(old["hstory"]); prev != "" {
+			entry = prev + "|" + entry
+		}
+		set["hstory"] = entry
+	}
+	// Dokumen gabungan untuk menghitung prmkey & field turunan
+	merged = bson.M{}
+	for k, v := range old {
+		merged[k] = v
+	}
+	for k, v := range set {
+		merged[k] = v
+	}
+	stamp(t, merged, username, false)
+	for _, k := range []string{"prmkey", "depart", "flhour", "floath", "datend", "dateup", "updtby", "scdkey"} {
+		if v, ok := merged[k]; ok && !same(v, old[k]) {
+			set[k] = v
+		}
+	}
+	return set, merged, keyChanged
+}
+
+// afterSave menjalankan hook tabel (mis. sinkron Join Flight ke data
+// penumpang) lalu mengirim respons. Data master sudah tersimpan, jadi
+// kalau hook gagal pesannya menjelaskan hal itu.
+func afterSave(c *gin.Context, t modelMaster.Table, old, doc bson.M, msg string) {
+	if t.AfterSave == nil {
+		c.JSON(http.StatusOK, gin.H{"message": msg})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	n, err := t.AfterSave(ctx, old, doc)
+	if err != nil {
+		log.Printf("sinkron master %s %v gagal: %v", t.Sub, doc["prmkey"], err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "data saved, but updating the passenger data failed. Save it again"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": msg, "synced": n})
 }
 
 // ---------------------------------------------------------------
@@ -487,6 +524,9 @@ func parseValue(f modelMaster.Field, raw string) (any, error) {
 		if f.Max > 0 && len([]rune(raw)) > f.Max {
 			return nil, fmt.Errorf("%s maksimal %d karakter", f.Label, f.Max)
 		}
+		if f.NoZero {
+			raw = noLeadingZero(raw)
+		}
 		if f.Pattern != "" && !regexp.MustCompile(f.Pattern).MatchString(raw) {
 			if f.Hint != "" {
 				return nil, fmt.Errorf("format %s salah (%s)", f.Label, f.Hint)
@@ -531,6 +571,19 @@ func parseValue(f modelMaster.Field, raw string) (any, error) {
 		return d, nil
 	}
 	return nil, fmt.Errorf("tipe %s tidak dikenal", f.Type)
+}
+
+// noLeadingZero: "0940" -> "940", "0007A" -> "7A" (nomor flight di psgdtl
+// tanpa nol di depan, sama dengan upload web lama strconv.Atoi)
+func noLeadingZero(s string) string {
+	t := strings.TrimLeft(s, "0")
+	if t == "" || t[0] < '0' || t[0] > '9' {
+		if s == "" {
+			return s
+		}
+		return "0" + t
+	}
+	return t
 }
 
 // same membandingkan nilai baru dengan nilai lama. Field yang belum ada

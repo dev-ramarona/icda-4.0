@@ -45,6 +45,8 @@ export function aggregateParams(query: RevenueQuery, date: Date) {
     group: query.gb,
     sort: query.so,
     dir: query.dr,
+    // Download per flight marketing (pivot) hanya untuk grup Flight
+    view: !query.gb && query.vw === "mk" ? "marketing" : undefined,
   };
 }
 

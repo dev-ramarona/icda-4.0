@@ -3,7 +3,13 @@ import AssetHeader from "@/assets/header";
 import { AssetLinkSegment } from "@/assets/segmented";
 import AssetLayoutGrid from "@/assets/layout";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
-import { LibHasPermit, PermitCargo, PermitFlight } from "@/lib/permit";
+import {
+  LibHasPermit,
+  PermitCargo,
+  PermitFlight,
+  PermitMaster,
+} from "@/lib/permit";
+import MasterShortcut from "./ui/revenue/shortcut";
 import { queryFlightType } from "./models/model";
 import { RevenueQuery } from "./models/revenue";
 import FetchDetail from "./ui/detail/fetch";
@@ -55,7 +61,17 @@ export default async function Page(props: {
       crumbs={[{ label: "Flight data" }, { label: "Revenue" }]}
       title="Flight revenue"
       desc="Ticket results, costs and the routes that need a decision"
-      right={<PageSwitch active="ticket" pages={pages} query={query} />}
+      right={
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <PageSwitch active="ticket" pages={pages} query={query} />
+          {/* Pintas upload Join Flight / Charter (role yang boleh upload) */}
+          <MasterShortcut
+            subs={(["JOINFLIGHT", "CHARTER"] as const).filter((sub) =>
+              PermitMaster.canUpload(token.permitkey, sub),
+            )}
+          />
+        </div>
+      }
     />
   );
   // Tanpa akses revenue: langsung ke halaman yang boleh dibuka

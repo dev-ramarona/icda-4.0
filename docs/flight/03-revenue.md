@@ -126,6 +126,26 @@ Cargo pada flight CANCEL = 0.
 - Sort default di tabel grup: **Ticket revenue terbesar**.
 - Contoh alur kerja: Group by **Route**, sort berdasarkan **Profit / loss** naik → rute paling rugi ada di atas → klik rute → daftar flight-nya → klik flight → panel detail beserta flight marketing-nya.
 
+### 4.1 Join flight: Joined / By marketing flight (pivot)
+
+Grup **Flight** menyatukan flight yang punya Join Flight menjadi satu penerbangan fisik. Pilihan **Join flights**:
+
+- **Joined** (default): satu baris per penerbangan, tanda `+N join`; tombol ▸ membuka rincian per flight marketing
+  tepat di bawahnya.
+- **By marketing flight** (URL `vw=mk`): baris per flight marketing lalu baris **Total** penerbangan, seperti
+  pivot Excel. Download CSV ikut mode ini (kolom `Row` = Marketing / Total / Flight dan `Marketing flight`).
+
+Angka per flight marketing (backend `marketingRows`, porsi dari penerbangan fisik, menjumlah ke total):
+pax, revenue, fare & tax = angka marketing itu; LF = pax marketing ÷ seat penerbangan; rev/hour = revenue
+marketing ÷ jam terbang; cost dibagi menurut porsi pax (cost/hour, profit, coverage ikut); cargo per primary key
+marketing. Seat & flight hour hanya di baris total. Flight cancel tidak dirinci.
+
+### 4.2 Pintas Join Flight / Charter
+
+Header halaman Revenue menampilkan tombol **Join flight** dan **Charter** untuk user yang boleh upload tabel itu
+(permit CREATE + UPDATE, lihat [10-join-charter.md](10-join-charter.md)). Tombol membuka
+`/private/master/<tabel>?upload=1` dengan panel Upload CSV langsung terbuka.
+
 ## 5. Insight yang bisa dibaca dari halaman ini
 
 | Pertanyaan | Dilihat dari |

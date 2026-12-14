@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -83,6 +84,7 @@ type JobState struct {
 	Datefr  int32  `json:"datefr"` // tanggal awal (YYMMDD)
 	Dateto  int32  `json:"dateto"` // tanggal akhir
 	Datenw  int32  `json:"datenw"` // tanggal yang sedang dibangun
+	Mode    string `json:"mode"`   // missing = hanya tanggal yang belum lengkap, full = semua
 	Totday  int    `json:"totday"`
 	Dayfin  int    `json:"dayfin"`
 	Totflt  int64  `json:"totflt"`
@@ -100,6 +102,8 @@ var (
 	state    JobState
 	ErrBusy  = errors.New("rebuild summary manifest sedang berjalan")
 	ErrInput = errors.New("input tidak valid")
+	// ErrNothing: mode missing dan semua tanggal sudah lengkap
+	ErrNothing = errors.New("semua tanggal sudah diproses, tidak ada yang perlu dibangun")
 )
 
 func Status() JobState {
@@ -154,18 +158,100 @@ func AllDates() (from, to int32, err error) {
 	return first.Datefl, max(first.Datefl, YmdOf(time.Now().AddDate(0, 0, -1))), nil
 }
 
-// Start: rebuild rentang tanggal di background (halaman Process)
-func Start(from, to int32, updtby string) error {
+// MissingDays: tanggal yang perlu dibangun. Satu tanggal dianggap lengkap
+// kalau jumlah baris psgdtl tanggal itu sama dengan srcrow di log summary
+// (writeLog menghitungnya dari summary tanggal itu). Jadi yang terpilih:
+// tanggal yang belum pernah dibangun, yang baru sebagian (rebuild satu
+// flight setelah proses psglst), dan yang datanya berubah sejak dibangun.
+// Tanggal tanpa data penumpang dan tanpa log dilewati.
+func MissingDays(days []int32) ([]int32, error) {
+	if len(days) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	db := handlerPublic.Client.Database(handlerPublic.MongoDBName)
+
+	built := map[int32]int64{}
+	cur, err := db.Collection(LogCollection).Find(ctx,
+		bson.M{"datefl": bson.M{"$gte": days[0], "$lte": days[len(days)-1]}},
+		options.Find().SetProjection(bson.M{"_id": 0, "datefl": 1, "srcrow": 1}))
+	if err != nil {
+		return nil, fmt.Errorf("baca log summary: %w", err)
+	}
+	var logs []struct {
+		Datefl int32 `bson:"datefl"`
+		Srcrow int64 `bson:"srcrow"`
+	}
+	if err := cur.All(ctx, &logs); err != nil {
+		return nil, fmt.Errorf("baca log summary: %w", err)
+	}
+	for _, l := range logs {
+		built[l.Datefl] = l.Srcrow
+	}
+
+	// Hitung psgdtl per tanggal (index datefl), beberapa sekaligus
+	var (
+		mu      sync.Mutex
+		wg      sync.WaitGroup
+		missing []int32
+		firstEr error
+	)
+	sem := make(chan struct{}, 8)
+	table := db.Collection(dtlCollection)
+	for _, day := range days {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(day int32) {
+			defer func() { <-sem; wg.Done() }()
+			n, err := table.CountDocuments(ctx, bson.M{"datefl": day})
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				if firstEr == nil {
+					firstEr = fmt.Errorf("hitung psgdtl %d: %w", day, err)
+				}
+				return
+			}
+			if n != built[day] {
+				missing = append(missing, day)
+			}
+		}(day)
+	}
+	wg.Wait()
+	if firstEr != nil {
+		return nil, firstEr
+	}
+	slices.Sort(missing)
+	return missing, nil
+}
+
+// Start: rebuild rentang tanggal di background (halaman Process).
+// missing = hanya tanggal yang belum lengkap (lihat MissingDays).
+func Start(from, to int32, missing bool, updtby string) error {
 	days, err := dateRange(from, to)
 	if err != nil {
 		return err
+	}
+	if running.Load() {
+		return ErrBusy
+	}
+	mode := "full"
+	if missing {
+		mode = "missing"
+		if days, err = MissingDays(days); err != nil {
+			return err
+		}
+		if len(days) == 0 {
+			return ErrNothing
+		}
 	}
 	if !running.CompareAndSwap(false, true) {
 		return ErrBusy
 	}
 	setState(func(s *JobState) {
 		*s = JobState{Running: true, Datefr: days[0], Dateto: days[len(days)-1], Totday: len(days),
-			Startd: time.Now().Format(time.RFC3339), Updtby: updtby}
+			Mode: mode, Startd: time.Now().Format(time.RFC3339), Updtby: updtby}
 	})
 	go func() {
 		defer func() {

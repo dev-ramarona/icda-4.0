@@ -43,6 +43,7 @@ const ACTION_STYLE: Record<string, string> = {
   LOGIN_FAILED: "bg-red-50 text-red-800 ring-red-200",
   CREATE: "bg-amber-50 text-amber-900 ring-amber-200",
   UPDATE: "bg-amber-50 text-amber-900 ring-amber-200",
+  DELETE: "bg-red-50 text-red-800 ring-red-200",
   PASSWORD: "bg-amber-50 text-amber-900 ring-amber-200",
   DOWNLOAD: "bg-sky-50 text-sky-900 ring-sky-200",
 };

@@ -7,7 +7,7 @@ import { AssetPortal } from "@/assets/portal";
 // Tampilan memakai komponen bersama (AssetDataTable, AssetInput,
 // AssetPagination, AssetStatus) supaya sama dengan halaman lain.
 
-import { ArrowDown, ArrowUp, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Search, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { AssetDownload } from "@/assets/download";
 import { AssetInput } from "@/assets/input";
@@ -114,6 +114,11 @@ const TOTAL_PRIORITY = [
 // Field identitas flight sudah ada di kolom pertama / judul kartu
 const FLIGHT_ID = ["airline_operating", "flight_number_operating"];
 
+// Baris tabel grup Flight: penerbangan biasa, penerbangan join (bisa dibuka),
+// sub-baris per flight marketing, atau subtotal (tampilan per marketing)
+type Kind = "flight" | "joined" | "child" | "total";
+type ViewRow = AggRow & { _kind?: Kind; _parent?: AggRow; _open?: boolean };
+
 export function formatValue(
   col: AggColumn | undefined,
   v: unknown,
@@ -205,6 +210,7 @@ export default function Aggregates({
   };
 
   const group = query.gb ?? "";
+  const view = group === "" && query.vw === "mk" ? "mk" : "";
   const span = query.sp ?? "day";
   const status = query.st ?? "";
   const routes = query.rt ? query.rt.split(",") : [];
@@ -274,6 +280,17 @@ export default function Aggregates({
               </button>
             </span>
           )}
+          {group === "" && (
+            <AssetSegment
+              label="Join flights"
+              value={view}
+              options={[
+                ["", "Joined"],
+                ["mk", "By marketing flight"],
+              ]}
+              onChange={(v) => go({ vw: v || null })}
+            />
+          )}
           <AssetSegment
             label="Status"
             value={status}
@@ -332,6 +349,7 @@ export default function Aggregates({
         <Body
           data={data}
           group={group}
+          view={view}
           full={full}
           onAssetPanel={setAssetPanel}
         />
@@ -350,15 +368,44 @@ export default function Aggregates({
 function Body({
   data,
   group,
+  view,
   full,
   onAssetPanel,
 }: {
   data: RevenueAggregates;
   group: string;
+  view: string;
   full: boolean;
   onAssetPanel: (r: AggRow) => void;
 }) {
   const { go } = useRevenueNav();
+  // Penerbangan join yang sedang dibuka (tampilan Joined)
+  const [opened, openedSet] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    openedSet((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  // Pivot: Joined = satu baris per penerbangan (buka untuk rincian),
+  // By marketing = baris per flight marketing lalu subtotal penerbangan
+  const rows: ViewRow[] =
+    group !== ""
+      ? data.rows
+      : data.rows.flatMap((r): ViewRow[] => {
+          const kids = (r.children ?? []).map((c): ViewRow => ({
+            ...c,
+            _kind: "child",
+            _parent: r,
+          }));
+          if (kids.length === 0) return [{ ...r, _kind: "flight" }];
+          if (view === "mk") return [...kids, { ...r, _kind: "total" }];
+          const open = opened.has(String(r.id));
+          return open
+            ? [{ ...r, _kind: "joined", _open: true }, ...kids]
+            : [{ ...r, _kind: "joined" }];
+        });
   const colOf = (k: string) => data.columns.find((c) => c.key === k);
   const groupField = GROUP_FIELD[group];
 
@@ -412,9 +459,56 @@ function Body({
   );
   const unit = GROUPS.find((g) => g.key === group)?.unit ?? "rows";
 
-  const firstLabel = (r: AggRow) => {
-    if (group === "")
-      return `${r.airline_operating}-${r.flight_number_operating}`;
+  const firstLabel = (r: ViewRow) => {
+    if (group === "") {
+      const name = `${r.airline_operating}-${r.flight_number_operating}`;
+      const n = r.children?.length ?? 0;
+      if (r._kind === "child")
+        return (
+          <span className="flex items-center gap-1 pl-5 text-slate-600">
+            <span aria-hidden="true" className="text-slate-400">
+              ↳
+            </span>
+            {name}
+            <span className="text-[0.625rem] text-slate-400">
+              {fmtPct(r.share)} pax
+            </span>
+          </span>
+        );
+      if (r._kind === "total")
+        return (
+          <span className="flex flex-col">
+            <span>Total {name}</span>
+            <span className="text-[0.625rem] font-normal text-slate-500">
+              {n} marketing flights joined
+            </span>
+          </span>
+        );
+      if (r._kind === "joined")
+        return (
+          <span className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggle(String(r.id));
+              }}
+              aria-expanded={!!r._open}
+              aria-label={`${r._open ? "Hide" : "Show"} marketing flights of ${name}`}
+              className="-ml-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-slate-500 ring-1 ring-slate-200 hover:bg-white"
+            >
+              <ChevronRight
+                className={`h-3.5 w-3.5 duration-200 ${r._open ? "rotate-90" : ""}`}
+              />
+            </button>
+            {name}
+            <span className="rounded bg-sky-100 px-1 text-[0.625rem] font-semibold text-sky-800">
+              +{n - 1} join
+            </span>
+          </span>
+        );
+      return name;
+    }
     const v = r[groupField];
     if (group === "airline") return airlineName(String(v));
     if (group === "region") return regionName(v);
@@ -423,9 +517,9 @@ function Body({
   };
   // Klik baris: flight -> panel, grup -> drill-down (aircraft & time tidak)
   const reset = { pg: null, so: null, dr: null, gb: null };
-  const open = (r: AggRow) => {
+  const open = (r: ViewRow) => {
     const v = r[groupField];
-    if (group === "") return onAssetPanel(r);
+    if (group === "") return onAssetPanel(r._parent ?? r);
     if (!v) return;
     if (group === "route") return go({ ...reset, rt: String(v) });
     if (group === "airline") return go({ ...reset, al: String(v) });
@@ -447,8 +541,13 @@ function Body({
   );
   const cell = (r: AggRow, c: AggColumn) => {
     const v = r[c.key];
+    // Sub-baris marketing: tanpa baris kedua (angka per flight / break-even)
     const second =
-      SECOND[c.key] && colOf(SECOND[c.key].key) ? SECOND[c.key] : null;
+      (r as ViewRow)._kind !== "child" &&
+      SECOND[c.key] &&
+      colOf(SECOND[c.key].key)
+        ? SECOND[c.key]
+        : null;
     let tone = "text-slate-700";
     let extra: React.ReactNode = null;
     if (c.key === "load_factor" && typeof v === "number") {
@@ -552,9 +651,27 @@ function Body({
         )}
       </div>
 
+      {group === "" && data.rows.some((r) => r.children?.length) && (
+        <p className="text-center text-xs text-slate-500">
+          {view === "mk"
+            ? "Joined flights are split per marketing flight with a total row. "
+            : "Click ▸ on a joined flight to see each marketing flight. "}
+          Seat, flight hour and cost belong to the aircraft: per marketing
+          flight, LF = its pax ÷ the flight&apos;s seats, rev/hour = its revenue
+          ÷ the flight hours and cost is shared by pax, so the marketing rows
+          add up to the total.
+        </p>
+      )}
       <AssetDataTable
-        rows={data.rows}
-        rowKey={(r, i) => String(r.id ?? i)}
+        rows={rows}
+        rowKey={(r, i) => `${(r as ViewRow)._kind ?? ""}-${String(r.id ?? i)}`}
+        rowClass={(r) => {
+          const k = (r as ViewRow)._kind;
+          if (k === "child") return "bg-white/50 text-[0.8125rem]";
+          if (k === "total") return "bg-sky-50 font-semibold";
+          if (k === "joined" && (r as ViewRow)._open) return "bg-sky-50/60";
+          return "";
+        }}
         empty="No flights match this filter."
         first={{
           title:

@@ -72,3 +72,12 @@ export function menuHref(path: string, permitkey: string[] | undefined) {
   if (seg === "process") return "/private/process/psglst";
   return "/private/" + seg;
 }
+
+// Permit tabel master. Upload CSV butuh CREATE dan UPDATE sekaligus.
+export const PermitMaster = {
+  create: (sub: string) => `PMT:MASTER:${sub}:DATA:CREATE`,
+  update: (sub: string) => `PMT:MASTER:${sub}:DATA:UPDATE`,
+  canUpload: (permitkey: string[] | undefined, sub: string) =>
+    LibHasPermit(permitkey, PermitMaster.create(sub)) &&
+    LibHasPermit(permitkey, PermitMaster.update(sub)),
+};

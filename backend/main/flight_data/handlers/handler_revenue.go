@@ -610,6 +610,12 @@ type aggMarketing struct {
 	Status     string  `bson:"status" json:"status"`
 	Passengers float64 `bson:"passengers" json:"passengers"`
 	Revenue    float64 `bson:"revenue" json:"revenue"`
+	Key        string  `bson:"key" json:"-"`
+	Nta        float64 `bson:"nta" json:"-"`
+	Yq         float64 `bson:"yq" json:"-"`
+	Yr         float64 `bson:"yr" json:"-"`
+	Q          float64 `bson:"q" json:"-"`
+	Ancillary  float64 `bson:"ancillary" json:"-"`
 }
 
 // Satu penerbangan fisik untuk tabel Aggregates
@@ -734,6 +740,60 @@ func flightRow(f aggFlight) map[string]any {
 	v["aircraft_type"] = f.Aircraft
 	v["seat_configuration"] = f.SeatConf
 	return v
+}
+
+// marketingRows: rincian per flight marketing dari penerbangan gabungan
+// (join). Pax, revenue, fare & tax = angka marketing itu sendiri. Seat, jam
+// terbang dan cost milik penerbangan fisik, jadi per marketing dihitung
+// sebagai porsi: LF = pax marketing / seat penerbangan, rev/hour = revenue
+// marketing / jam terbang, cost dibagi menurut porsi pax. Jumlah semua
+// marketing = total penerbangan. nil kalau bukan join atau cancel.
+func marketingRows(f aggFlight, cargo map[string]float64) []map[string]any {
+	if len(f.Marketing) < 2 || f.Cancelled == 1 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(f.Marketing))
+	for i, m := range f.Marketing {
+		share := 1 / float64(len(f.Marketing))
+		switch {
+		case f.Pax > 0:
+			share = m.Passengers / f.Pax
+		case f.Revenue > 0:
+			share = m.Revenue / f.Revenue
+		}
+		cost := f.Cost * share
+		profit := m.Revenue - cost
+		cg := 0.0
+		if f.Flown == 1 {
+			cg = cargo[m.Key]
+		}
+		id := m.Key
+		if id == "" {
+			id = fmt.Sprintf("%v-%d", f.Keys, i)
+		}
+		out = append(out, map[string]any{
+			"id": id, "row_type": "Marketing", "marketing_flight": f.Airline + "-" + m.Number,
+			"date_operating": f.Date, "month_operating": strconv.Itoa(int(f.Date / 100)),
+			"day_operating": f.Day, "time_operating": f.Time, "time_bucket_operating": f.Bucket,
+			"airline_operating": f.Airline, "flight_number_operating": m.Number,
+			"departure": f.Departure, "route_operating": f.Route, "region": f.Region,
+			"flight_status": m.Status, "aircraft_type": f.Aircraft, "seat_configuration": f.SeatConf,
+			"total_passenger": m.Passengers, "share": share,
+			"load_factor":   ratio(m.Passengers, f.Seats),
+			"total_revenue": m.Revenue, "total_fare_nta": m.Nta, "total_taxes_yq": m.Yq,
+			"total_taxes_yr": m.Yr, "total_fare_q": m.Q, "total_fare_ancillary": m.Ancillary,
+			"revenue_perhour":      ratio(m.Revenue, f.Hours),
+			"total_cost":           cost,
+			"cost_per_hour":        ratio(cost, f.Hours),
+			"cost_coverage":        ratio(m.Revenue, cost),
+			"revenue_perpassenger": ratio(m.Revenue, m.Passengers),
+			"cost_perpassenger":    ratio(cost, m.Passengers),
+			"profit_loss":          profit,
+			"profit_loss_perhour":  ratio(profit, f.Hours),
+			"cargo_revenue":        cg,
+		})
+	}
+	return out
 }
 
 // flight number search: JT-706 / JT 706 / 706
@@ -936,6 +996,10 @@ func buildAggregates(c *gin.Context) (aggResult, bool) {
 				row["id"] = f.Keys[0]
 			}
 			row["marketing"] = f.Marketing
+			row["row_type"] = "flight"
+			if children := marketingRows(f, cargo); children != nil {
+				row["children"] = children
+			}
 			rows = append(rows, row)
 		}
 	} else {
@@ -1064,16 +1128,38 @@ func RevenueAggregatesDownload(c *gin.Context) {
 		return
 	}
 	cols := []handlerPublic.CSVColumn{}
+	// Per marketing flight (pivot): baris marketing + baris total penerbangan
+	byMarketing := res.Group == "" && c.Query("view") == "marketing"
+	if byMarketing {
+		cols = append(cols,
+			handlerPublic.CSVColumn{Key: "row_type", Label: "Row", Kind: handlerPublic.CSVText},
+			handlerPublic.CSVColumn{Key: "marketing_flight", Label: "Marketing flight", Kind: handlerPublic.CSVText})
+	}
 	for _, col := range res.Columns {
 		cols = append(cols, handlerPublic.CSVColumn{Key: col.Key, Label: col.Title, Kind: aggCSVKind(col.Type)})
 	}
 	rows := make([][]string, 0, len(res.Rows)+1)
 	for _, r := range res.Rows {
+		if byMarketing {
+			children, _ := r["children"].([]map[string]any)
+			for _, ch := range children {
+				rows = append(rows, handlerPublic.CSVRow(bson.M(ch), cols))
+			}
+			r["row_type"] = "Flight"
+			r["marketing_flight"] = fmt.Sprintf("%v-%v", r["airline_operating"], r["flight_number_operating"])
+			if len(children) > 0 {
+				r["row_type"] = "Total"
+				r["marketing_flight"] = fmt.Sprintf("All %d", len(children))
+			}
+		}
 		rows = append(rows, handlerPublic.CSVRow(bson.M(r), cols))
 	}
 	group := res.Group
 	if group == "" {
 		group = "flight"
+		if byMarketing {
+			group = "marketing"
+		}
 	}
 	name := fmt.Sprintf("flight-revenue-%s-%06d-%06d", group, res.From, res.To)
 	handlerPublic.WriteCSV(c, name, cols, rows)

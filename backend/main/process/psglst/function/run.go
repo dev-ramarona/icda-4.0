@@ -7,6 +7,7 @@ import (
 	mdlPsglst "backend/main/process/psglst/model"
 	fncSbrapi "backend/main/process/sbrapi/function"
 	mdlSbrapi "backend/main/process/sbrapi/model"
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -224,6 +225,15 @@ func updateSummary(p RunParams) {
 	} else {
 		scope.Airlfl = slices.Clone(fncApndix.Airlns)
 	}
+	// Proses menulis ulang region & fare dari Sabre: flight di daftar Charter
+	// ditandai lagi (REG Charter, fare/tax 0) sebelum summary dibangun
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	if n, err := fncApndix.ChrterApplyDate(ctx, p.Datefl, scope.Airlfl); err != nil {
+		log.Printf("psglst: tanda charter %d gagal: %v", p.Datefl, err)
+	} else if n > 0 {
+		log.Printf("psglst: %d flight charter ditandai lagi (%d)", n, p.Datefl)
+	}
+	cancel()
 	setState(func(s *JobState) { s.Smrsts = "Updating manifest summary" })
 	flights, err := fncMnfsmr.AfterProcess(scope, p.Updtby)
 	msg := fmt.Sprintf("Manifest summary updated: %d flights", flights)

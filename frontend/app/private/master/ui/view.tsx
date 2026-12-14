@@ -24,6 +24,10 @@ import {
   queryMasterType,
 } from "../models/model";
 import FormMaster from "./form";
+import { UploadButtons, UploadPanel } from "./upload";
+import { ActionMasterDelete } from "../handlers/action";
+import { RowAction } from "@/assets/table";
+import { Trash2 } from "lucide-react";
 import { tableHref } from "./tables";
 
 export default function MasterView({
@@ -33,6 +37,7 @@ export default function MasterView({
   total,
   error,
   querys,
+  openUpload = false,
 }: {
   tables: masterTableType[];
   table: masterTableType;
@@ -40,8 +45,50 @@ export default function MasterView({
   total: number;
   error?: string;
   querys: queryMasterType;
+  openUpload?: boolean;
 }) {
   const [form, formSet] = useState<masterFormType>();
+  const [upload, uploadSet] = useState(openUpload);
+  // Hasil hapus terakhir (pesan di atas tabel)
+  const [removed, removedSet] = useState<{ ok: boolean; text: string }>();
+  const [removing, removingSet] = useState(false);
+  const keyText = (row: masterRowType) =>
+    table.fields
+      .filter((f) => f.is_key && !f.virtual)
+      .map((f) => formatByKind(f.kind, row[f.key]))
+      .join(" · ");
+  const remove = async (row: masterRowType) => {
+    if (
+      !window.confirm(
+        `Remove ${table.title} ${keyText(row)}?${
+          table.sync_note
+            ? "\n\nThe passenger data of this flight is put back as it was before it was added here."
+            : ""
+        }`,
+      )
+    )
+      return;
+    removingSet(true);
+    const out = await ActionMasterDelete(table.sub, String(row.id ?? ""));
+    removingSet(false);
+    removedSet({ ok: !out.error, text: out.error ?? out.message ?? "" });
+    if (!out.error) router.refresh();
+  };
+  const rowActions: RowAction<masterRowType>[] = [];
+  if (table.can_update)
+    rowActions.push({
+      label: "Edit",
+      onClick: (row) => formSet({ row, create: false, nonce: Date.now() }),
+    });
+  if (table.can_delete)
+    rowActions.push({
+      label: "Remove",
+      icon: Trash2,
+      danger: true,
+      onClick: (row) => {
+        if (!removing) remove(row);
+      },
+    });
   const [replace, waiting] = HandleQueryReplace();
   const router = useRouter();
   const columns = table.fields.filter((f) => !f.virtual);
@@ -74,7 +121,7 @@ export default function MasterView({
 
   return (
     <AssetLayoutGrid label={table.title}>
-      <AssetBusy busy={waiting} className="flex flex-col gap-3">
+      <AssetBusy busy={waiting || removing} className="flex flex-col gap-3">
         {/* Pemilih tabel */}
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Link
@@ -135,6 +182,13 @@ export default function MasterView({
                   }
                 />
               )}
+              {table.can_upload && (
+                <UploadButtons
+                  sub={table.sub}
+                  open={upload}
+                  onToggle={() => uploadSet((v) => !v)}
+                />
+              )}
               {table.can_download && (
                 <AssetDownload
                   target={`master-${table.sub}`}
@@ -156,6 +210,34 @@ export default function MasterView({
           )}
         </AssetToolbar>
 
+        {table.can_upload && upload && (
+          <UploadPanel
+            key={table.sub}
+            table={table}
+            onClose={() => uploadSet(false)}
+          />
+        )}
+
+        {removed && (
+          <div
+            role="status"
+            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ring-1 ${
+              removed.ok
+                ? "bg-green-50 text-green-900 ring-green-200"
+                : "bg-red-50 text-red-800 ring-red-200"
+            }`}
+          >
+            {removed.text}
+            <button
+              type="button"
+              onClick={() => removedSet(undefined)}
+              className="cursor-pointer text-xs font-semibold underline"
+            >
+              Close
+            </button>
+          </div>
+        )}
+
         <AssetDataTable
           rows={first ? rows : []}
           rowKey={(r, i) => String(r.id ?? i)}
@@ -175,15 +257,7 @@ export default function MasterView({
             align: isNumericKind(c.kind) ? "right" : "left",
             render: (r: masterRowType) => cell(c.key, c.kind, r),
           }))}
-          action={
-            table.can_update
-              ? {
-                  label: "Edit",
-                  onClick: (row) =>
-                    formSet({ row, create: false, nonce: Date.now() }),
-                }
-              : undefined
-          }
+          action={rowActions.length > 0 ? rowActions : undefined}
         />
 
         <AssetPagination

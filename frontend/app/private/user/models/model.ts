@@ -162,6 +162,7 @@ export const LOG_ACTIONS = [
   "DOWNLOAD",
   "CREATE",
   "UPDATE",
+  "DELETE",
 ];
 // Key = sub USER (ACCOUNT / ROLE / FORMAT / PERMIT), hanya yang boleh dilihat
 export type userSummariesType = Partial<Record<string, userSummaryType>>;

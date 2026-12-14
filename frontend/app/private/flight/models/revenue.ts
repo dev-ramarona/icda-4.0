@@ -20,6 +20,7 @@ export type RevenueQuery = {
   so?: string; // sort key
   dr?: string; // asc | desc
   cv?: string; // compact | full
+  vw?: string; // "" (joined) | mk (per flight marketing, pivot)
 };
 
 // Pilihan filter
@@ -106,6 +107,10 @@ export type AggMarketing = {
 export type AggRow = Record<string, unknown> & {
   id?: string;
   marketing?: AggMarketing[];
+  // Penerbangan join: rincian per flight marketing (porsi, menjumlah ke total)
+  children?: AggRow[];
+  row_type?: string; // flight | Marketing
+  marketing_flight?: string;
 };
 
 export type RevenueAggregates = {

@@ -35,7 +35,34 @@ export type masterTableType = {
   can_create: boolean;
   can_update: boolean;
   can_download?: boolean;
+  upload?: boolean; // tabel bisa upload CSV
+  can_upload?: boolean; // upload: tabel upload + permit CREATE dan UPDATE
+  can_delete?: boolean; // hapus: tabel delete + permit UPDATE
+  sync_note?: string; // apa yang ikut berubah setelah simpan (mis. Join Flight)
 };
+
+// Hasil upload CSV master (preview / simpan)
+export type masterUploadType = {
+  rows: number;
+  new: number;
+  update: number;
+  same: number;
+  rejected: number;
+  errors: { line: number; key: string; reason: string }[];
+  changes: {
+    line: number;
+    key: string;
+    action: "new" | "update";
+    values: Record<string, string>;
+  }[];
+  saved: boolean;
+  synced: number; // baris data penumpang yang ikut berubah
+  note?: string;
+  date_order: "" | "dmy" | "mdy"; // urutan hari/bulan yang dipakai
+};
+
+// Urutan hari/bulan tanggal di CSV (Excel mengikuti pengaturan regional)
+export type masterDateOrder = "auto" | "dmy" | "mdy";
 
 export type masterRowType = Record<string, unknown> & { id?: string };
 

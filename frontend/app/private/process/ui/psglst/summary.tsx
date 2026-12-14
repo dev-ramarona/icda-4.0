@@ -1,18 +1,18 @@
 "use client";
 
 // Summary manifest (mnfest_mnfsmr): insight Manifest membaca summary ini.
-// Diperbarui otomatis setelah proses psglst. Tombol di sini hanya untuk
-// mengisi semua tanggal lama, sekali setelah deploy (paling bawah halaman).
+// Diperbarui otomatis setelah proses psglst. Tombol di sini mengisi tanggal
+// yang belum lengkap (default), atau membangun ulang semua tanggal.
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw } from "lucide-react";
+import { History, RefreshCw } from "lucide-react";
 import { AssetPanel } from "@/assets/panel";
 import { AssetStatus } from "@/assets/status";
 import { fmtYymmdd } from "@/lib/kpi";
 import { ActionMnfsmrRun, ActionMnfsmrStatus } from "../../handlers/action";
 import { MnfsmrStatus } from "../../models/process";
-import { BTN_LIGHT, fmtIso } from "./parts";
+import { BTN_DARK, BTN_LIGHT, fmtIso } from "./parts";
 
 const nf = new Intl.NumberFormat("en-US");
 
@@ -35,6 +35,7 @@ export default function SummaryPanel({
   const running = !!job?.running;
   const [error, errorSet] = useState("");
   const [busy, busySet] = useState(false);
+  const [notice, noticeSet] = useState("");
 
   useEffect(() => {
     if (!running) return;
@@ -50,18 +51,24 @@ export default function SummaryPanel({
     return () => clearInterval(id);
   }, [running, router]);
 
-  const run = async () => {
+  // missing: hanya tanggal yang belum dibangun / datanya berubah.
+  // Rebuild semua hanya kalau diminta (mis. setelah aturan summary berubah).
+  const run = async (missing: boolean) => {
     if (
+      !missing &&
       !window.confirm(
-        "Build the manifest summary for every flight date, from the first date in the passenger data to yesterday? This runs in the background and can take about an hour.",
+        "Rebuild the manifest summary for EVERY flight date, including dates that are already built? Use this only when the summary rules changed. It runs in the background and can take about an hour.",
       )
     )
       return;
     errorSet("");
+    noticeSet("");
     busySet(true);
-    const res = await ActionMnfsmrRun();
+    const res = await ActionMnfsmrRun(missing);
     busySet(false);
     if (res.error) errorSet(res.error);
+    if (res.nothing)
+      noticeSet("Every flight date is already built. Nothing to do.");
     if (res.status && info) infoSet({ ...info, status: res.status });
   };
 
@@ -73,7 +80,7 @@ export default function SummaryPanel({
   return (
     <AssetPanel
       title="Manifest summary"
-      note="Updates by itself after each process run. Build all dates once after deploy to fill older dates."
+      note="Updates by itself after each process run. Build missing dates fills only dates that are not built yet or whose passenger data changed since."
       action={
         <AssetStatus
           status={
@@ -97,20 +104,41 @@ export default function SummaryPanel({
               : "No summary yet."}
           </span>
           {canRun && (
-            <button
-              type="button"
-              className={BTN_LIGHT}
-              onClick={run}
-              disabled={running || busy}
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${running || busy ? "animate-spin" : ""}`}
-              />
-              Build all dates
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={BTN_DARK}
+                onClick={() => run(true)}
+                disabled={running || busy}
+                title="Build only dates that are not built yet or whose data changed"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${running || busy ? "animate-spin" : ""}`}
+                />
+                Build missing dates
+              </button>
+              <button
+                type="button"
+                className={BTN_LIGHT}
+                onClick={() => run(false)}
+                disabled={running || busy}
+                title="Rebuild every date, also the ones already built"
+              >
+                <History className="h-4 w-4" />
+                Rebuild all dates
+              </button>
+            </div>
           )}
         </div>
 
+        {notice && (
+          <div
+            role="status"
+            className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 ring-1 ring-emerald-200"
+          >
+            {notice}
+          </div>
+        )}
         {error && (
           <div
             role="status"
@@ -124,6 +152,11 @@ export default function SummaryPanel({
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap justify-between gap-2 text-xs font-semibold text-slate-600">
               <span>
+                {job.mode === "missing"
+                  ? "Missing dates · "
+                  : job.mode === "full"
+                    ? "All dates · "
+                    : ""}
                 {fmtYymmdd(job.datefr)} – {fmtYymmdd(job.dateto)}
                 {job.datenw ? `, last done ${fmtYymmdd(job.datenw)}` : ""}
               </span>

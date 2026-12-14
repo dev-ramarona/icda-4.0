@@ -1,6 +1,10 @@
 package modelMaster
 
-import "go.mongodb.org/mongo-driver/v2/bson"
+import (
+	"context"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
 
 // ============================================================
 // Master data = collection appendix lama (apndix_*) di DB icda.
@@ -36,6 +40,8 @@ type Field struct {
 	Pattern string `json:"-"`
 	// OptionsFrom = isi Options dari nilai distinct field ini di collection
 	OptionsFrom bool `json:"-"`
+	// NoZero = nomor flight tanpa nol di depan (0940 -> 940), sama dengan psgdtl
+	NoZero bool `json:"-"`
 }
 
 // Table definisi satu sub menu MASTER
@@ -58,6 +64,18 @@ type Table struct {
 	History func(old bson.M) string `json:"-"`
 	Datend  bool                    `json:"-"` // isi datend = hari ini saat create/update
 	Updtby  bool                    `json:"-"` // isi updtby = username
+	// Upload = boleh upload CSV (butuh permit CREATE dan UPDATE)
+	Upload bool `json:"upload"`
+	// AfterSave dipanggil setelah satu record dibuat/diubah (mis. Join Flight
+	// mengisi flnbjn di data penumpang). old = dokumen sebelum diubah (nil =
+	// baru). Return jumlah baris data penumpang yang ikut berubah.
+	AfterSave func(ctx context.Context, old, doc bson.M) (int64, error) `json:"-"`
+	// Delete = record boleh dihapus (permit UPDATE). OnDelete dijalankan dulu
+	// untuk mengembalikan data penumpang; kalau gagal, record tidak dihapus.
+	Delete   bool                                                 `json:"delete"`
+	OnDelete func(ctx context.Context, doc bson.M) (int64, error) `json:"-"`
+	// SyncNote menjelaskan apa yang ikut berubah setelah simpan (tampil di UI)
+	SyncNote string `json:"sync_note,omitempty"`
 }
 
 // Tabel untuk frontend + hak akses user
@@ -67,6 +85,10 @@ type TableMeta struct {
 	CanUpdate bool `json:"can_update"`
 	// Boleh download CSV (permit PMT:MASTER:<SUB>:DATA:DOWNLOAD)
 	CanDownload bool `json:"can_download"`
+	// Boleh upload CSV: tabel Upload + permit CREATE dan UPDATE
+	CanUpload bool `json:"can_upload"`
+	// Boleh hapus: tabel Delete + permit UPDATE
+	CanDelete bool `json:"can_delete"`
 }
 
 // Body create/update dari frontend: nilai mentah berupa teks

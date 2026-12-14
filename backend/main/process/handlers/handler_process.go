@@ -156,12 +156,16 @@ func MnfsmrStatus(c *gin.Context) {
 
 // MnfsmrRun: rebuild summary manifest untuk rentang tanggal (YYMMDD).
 // Body {"all": true} = semua tanggal (psgdtl pertama s/d kemarin).
-// 202 = mulai, 409 = masih berjalan, 400 = input salah.
+// {"missing": true} = hanya tanggal yang belum lengkap; tanpa itu semua
+// tanggal di rentang dibangun ulang.
+// 202 = mulai, 200 + nothing = semua sudah lengkap, 409 = masih berjalan,
+// 400 = input salah.
 func MnfsmrRun(c *gin.Context) {
 	var body struct {
-		Datefr int32 `json:"datefr"`
-		Dateto int32 `json:"dateto"`
-		All    bool  `json:"all"`
+		Datefr  int32 `json:"datefr"`
+		Dateto  int32 `json:"dateto"`
+		All     bool  `json:"all"`
+		Missing bool  `json:"missing"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "body tidak valid"})
@@ -176,9 +180,12 @@ func MnfsmrRun(c *gin.Context) {
 		body.Datefr, body.Dateto, err = fncMnfsmr.AllDates()
 	}
 	if err == nil {
-		err = fncMnfsmr.Start(body.Datefr, body.Dateto, by)
+		err = fncMnfsmr.Start(body.Datefr, body.Dateto, body.Missing, by)
 	}
 	switch {
+	case errors.Is(err, fncMnfsmr.ErrNothing):
+		c.JSON(http.StatusOK, gin.H{"nothing": true, "message": err.Error(), "status": fncMnfsmr.Status()})
+		return
 	case errors.Is(err, fncMnfsmr.ErrBusy):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "status": fncMnfsmr.Status()})
 		return
