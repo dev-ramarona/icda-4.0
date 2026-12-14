@@ -225,9 +225,24 @@ func updateSummary(p RunParams) {
 	} else {
 		scope.Airlfl = slices.Clone(fncApndix.Airlns)
 	}
-	// Proses menulis ulang region & fare dari Sabre: flight di daftar Charter
-	// ditandai lagi (REG Charter, fare/tax 0) sebelum summary dibangun
+	// Proses menulis ulang region & fare dari Sabre: perbaikan manual dipasang
+	// lagi, lalu flight di daftar Charter ditandai lagi sebelum summary dibangun
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	// Perbaikan manual (upload error) menang atas nilai Sabre: dipasang lagi,
+	// cadangan diperbarui dengan nilai Sabre terbaru, total psgsmr dihitung ulang
+	if refs, err := fncApndix.ManualApplyDate(ctx, p.Datefl, scope.Airlfl); err != nil {
+		log.Printf("psglst: perbaikan manual %d gagal dipasang lagi: %v", p.Datefl, err)
+	} else if len(refs) > 0 {
+		if err := fncApndix.RecalcSmr(ctx, refs); err != nil {
+			log.Printf("psglst: total psgsmr %d gagal dihitung ulang: %v", p.Datefl, err)
+		}
+	}
+	// Angka tidak wajar dari Sabre: di-0-kan + ditandai Revenue Error
+	if n, err := fncApndix.OutlierClean(ctx, bson.M{"datefl": p.Datefl, "airlfl": bson.M{"$in": scope.Airlfl}}); err != nil {
+		log.Printf("psglst: periksa angka tidak wajar %d gagal: %v", p.Datefl, err)
+	} else if n > 0 {
+		log.Printf("psglst: %d baris angka tidak wajar di-0-kan (%d)", n, p.Datefl)
+	}
 	if n, err := fncApndix.ChrterApplyDate(ctx, p.Datefl, scope.Airlfl); err != nil {
 		log.Printf("psglst: tanda charter %d gagal: %v", p.Datefl, err)
 	} else if n > 0 {

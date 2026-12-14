@@ -2,7 +2,6 @@
 
 import AssetLayoutGrid from "@/assets/layout";
 import AssetPagination from "@/assets/pagination";
-import AssetSegmented from "@/assets/segmented";
 import {
   detailColumnType,
   detailFormatType,
@@ -10,6 +9,9 @@ import {
 } from "../../models/model";
 import TableDetail from "./table";
 import SearchDetail from "./search";
+import { FixUploadButton, FixUploadPanel } from "./upload";
+import DetailFormatPicker from "./formats";
+import { useEffect, useState } from "react";
 
 export default function Detail({
   querys,
@@ -34,36 +36,51 @@ export default function Detail({
   error?: string;
   canDownload?: boolean;
 }) {
-  // Format dikelompokkan per sub (Revenue / Manifest)
-  const subs = [...new Set(formats.map((f) => f.sub))];
+  // Panel upload perbaikan (format Error + permit upload)
+  const fixable = !!format.can_upload;
+  const fromFix = querys.fix === "1";
+  const [fixOpen, fixOpenSet] = useState(fromFix && fixable);
+  // Dari tombol Fix errors: gulir ke bagian Detail (tabel + panel upload)
+  useEffect(() => {
+    if (fromFix)
+      document
+        .getElementById("detail")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [fromFix]);
   return (
     <AssetLayoutGrid label="Passenger detail">
-      <div className="flex flex-col gap-2">
-        {subs.map((sub) => (
-          <div key={sub} className="flex flex-col items-center gap-1">
-            <div className="text-xs font-semibold text-slate-500">
-              {sub.charAt(0) + sub.slice(1).toLowerCase()} formats
-            </div>
-            <AssetSegmented
-              queryKey="detail_format"
-              value={format.key}
-              ariaLabel={`${sub} detail format`}
-              resetQuery={{ page_detail: null }}
-              options={formats
-                .filter((f) => f.sub === sub)
-                .map((f) => ({ value: f.key, label: f.title }))}
-            />
-          </div>
-        ))}
+      <div className="flex justify-center px-3">
+        <DetailFormatPicker
+          formats={formats}
+          value={format.key}
+          dateStart={date}
+          dateEnd={querys.dot_end_detail || date}
+        />
       </div>
-      {/* key: form di-reset ulang tiap query tanggal berubah (search / reset) */}
+      {/* key: form di-reset ulang tiap query tanggal berubah (search / reset).
+          Upload fixes di samping Download: download -> perbaiki -> upload */}
       <SearchDetail
         key={`${querys.dot_start_detail}|${querys.dot_end_detail}|${date}`}
         querys={querys}
         date={date}
         rangeDate={rangeDate}
         downloadFormat={canDownload ? format.key : undefined}
+        actions={
+          fixable && (
+            <FixUploadButton
+              open={fixOpen}
+              onToggle={() => fixOpenSet((v) => !v)}
+            />
+          )
+        }
       />
+      {fixable && fixOpen && (
+        <FixUploadPanel
+          key={format.key}
+          format={format}
+          onClose={() => fixOpenSet(false)}
+        />
+      )}
       <TableDetail
         columns={columns}
         rows={rows}

@@ -1,5 +1,4 @@
 import AssetHeader from "@/assets/header";
-import { AssetLinkSegment } from "@/assets/segmented";
 import AssetLayoutGrid from "@/assets/layout";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
 import {
@@ -86,24 +85,10 @@ export default async function Page(props: {
     canAggregates && date ? GetCargoAggregates(query, date) : null,
   ]);
   const list = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
-  const modules = [
-    canInsight && ["insight", "Insight"],
-    canAggregates && ["aggregates", "Aggregates"],
-  ].filter(Boolean) as [string, string][];
 
   return (
     <main className="min-h-fit pb-10">
       {header}
-      {date && modules.length > 1 && (
-        <AssetLinkSegment
-          ariaLabel="Sections"
-          items={modules.map(([id, label]) => ({
-            key: id,
-            label,
-            href: `#${id}`,
-          }))}
-        />
-      )}
 
       {options.error && (
         <div className="p-3">

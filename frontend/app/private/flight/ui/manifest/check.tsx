@@ -1,6 +1,9 @@
 "use client";
 
 import { AssetPortal } from "@/assets/portal";
+import { AssetFilterSelect, TOOLBAR_H } from "@/assets/select";
+import { AssetField, FIELD_TEXT } from "@/assets/field";
+import { AssetSearchBox } from "@/assets/toolbar";
 import { openDatePicker } from "@/assets/date";
 
 // Pemeriksaan kasus manifest per kupon (docs/flight/09-manifest-check.md).
@@ -15,6 +18,7 @@ import { openDatePicker } from "@/assets/date";
 // station, riwayat), dan upload CSV untuk admin.
 
 import { AssetDownload } from "@/assets/download";
+import { AssetUploadPanel } from "@/assets/upload";
 import { AssetLayoutFix } from "@/assets/layout";
 import { AssetLoadingMini } from "@/assets/loading";
 import { AssetPanel } from "@/assets/panel";
@@ -22,11 +26,16 @@ import { AssetDataTable } from "@/assets/table";
 import { STATUS_COLOR } from "@/lib/kpi";
 import {
   FileText,
+  Globe,
+  MessageSquare,
+  PenLine,
+  StickyNote,
+  Tag,
+  UserRound,
   FileUp,
   Mail,
   Paperclip,
   Save,
-  Search,
   Send,
   Trash2,
   X,
@@ -81,12 +90,9 @@ const CHECK_RING: Record<ManifestCheckStatus, string> = {
 };
 
 const BTN =
-  "flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap duration-200 disabled:cursor-not-allowed disabled:opacity-50";
+  "flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap duration-200 disabled:cursor-not-allowed disabled:opacity-50";
 const BTN_DARK = `${BTN} bg-sky-800 text-white hover:bg-sky-900`;
 const BTN_LIGHT = `${BTN} bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50`;
-const INPUT =
-  "h-8 w-full rounded-lg bg-white px-2.5 text-sm text-slate-800 ring-1 ring-slate-200 outline-none focus:ring-2 focus:ring-sky-600 disabled:bg-slate-50 disabled:text-slate-500";
-const LABEL = "flex flex-col gap-1 text-xs font-semibold text-slate-600";
 
 const FILE_ACCEPT = ".jpg,.jpeg,.png,.pdf,.txt,.msg,.eml";
 const FILE_MAX = 2 * 1024 * 1024;
@@ -482,7 +488,7 @@ function CasesPanel({
             <div className="flex flex-wrap items-center justify-center gap-2">
               <AssetDownload
                 target="flight-manifest-check"
-                className="h-8 w-20"
+                className="h-9 w-20"
                 disabled={!d || d.total === 0}
                 params={{
                   tab,
@@ -505,9 +511,9 @@ function CasesPanel({
           )
         }
       >
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div
-            className="flex w-fit gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
+            className="flex min-h-9 w-fit flex-wrap items-stretch gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
             role="radiogroup"
             aria-label="Status"
           >
@@ -527,7 +533,7 @@ function CasesPanel({
                   role="radio"
                   aria-checked={status === s}
                   onClick={() => statusSet(s)}
-                  className={`cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap duration-200 ${
+                  className={`flex cursor-pointer items-center rounded-md px-2.5 text-xs font-semibold whitespace-nowrap duration-200 ${
                     status === s
                       ? "bg-sky-800 text-white"
                       : "text-slate-600 hover:bg-slate-100"
@@ -539,34 +545,28 @@ function CasesPanel({
               );
             })}
           </div>
-          <label className={LABEL}>
-            Station
-            <select
-              className={`${INPUT} w-36 cursor-pointer`}
-              value={station}
-              onChange={(e) => onStation(e.target.value)}
-            >
-              <option value="*">All stations</option>
-              {stations.map((s) => (
-                <option key={s || "-"} value={s}>
-                  {s || "No SIGN yet"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={LABEL}>
-            Search
-            <span className="flex h-8 w-56 items-center gap-2 rounded-lg bg-white px-2.5 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-sky-600">
-              <Search className="h-4 w-4 text-slate-400" aria-hidden="true" />
-              <input
-                className="w-full min-w-0 bg-transparent text-sm outline-none"
-                placeholder="PNR, VCR, name, SIGN"
-                value={search}
-                onChange={(e) => searchSet(e.target.value)}
-              />
-            </span>
-          </label>
-          <label className="flex h-8 cursor-pointer items-center gap-2 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+          <AssetFilterSelect
+            label="Station"
+            highlight
+            value={station}
+            onChange={onStation}
+            options={[
+              ["*", "All stations"],
+              ...stations.map((st): [string, string] => [
+                st,
+                st || "No SIGN yet",
+              ]),
+            ]}
+          />
+          <AssetSearchBox
+            value={search}
+            placeholder="Search PNR, VCR, name, SIGN"
+            onSearch={searchSet}
+            className="w-64"
+          />
+          <label
+            className={`flex ${TOOLBAR_H} cursor-pointer items-center gap-2 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200`}
+          >
             <input
               type="checkbox"
               className="h-4 w-4 cursor-pointer accent-sky-800"
@@ -1043,77 +1043,82 @@ function CaseDialog({
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <label className={LABEL}>
-                BAGTAG
+              <AssetField icon={<Tag />} label="BAGTAG">
                 <input
-                  className={INPUT}
+                  className={FIELD_TEXT}
                   value={draft.bagtag}
                   maxLength={60}
                   disabled={!r.can_edit}
                   onChange={(e) => set("bagtag")(e.target.value)}
                 />
-              </label>
-              <label className={LABEL}>
-                <span>
-                  SIGN{" "}
-                  {signStation && (
-                    <span className="font-normal text-slate-500">
-                      → station {signStation}
+              </AssetField>
+              <AssetField
+                icon={<PenLine />}
+                label={
+                  <>
+                    <span>
+                      SIGN{" "}
+                      {signStation && (
+                        <span className="font-normal text-slate-500">
+                          → station {signStation}
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
+                  </>
+                }
+              >
                 <input
-                  className={`${INPUT} uppercase`}
+                  className={`${FIELD_TEXT} uppercase`}
                   value={draft.sign}
                   maxLength={12}
                   placeholder="e.g. PENP8E"
                   disabled={!r.can_edit}
                   onChange={(e) => set("sign")(e.target.value)}
                 />
-              </label>
-              <label className={LABEL}>
-                STAFF NAME
+              </AssetField>
+              <AssetField icon={<UserRound />} label="STAFF NAME">
                 <input
-                  className={INPUT}
+                  className={FIELD_TEXT}
                   value={draft.staff}
                   maxLength={60}
                   disabled={!r.can_edit}
                   onChange={(e) => set("staff")(e.target.value)}
                 />
-              </label>
-              <label className={`${LABEL} sm:col-span-2 lg:col-span-3`}>
-                COMMENT
+              </AssetField>
+              <AssetField
+                icon={<MessageSquare />}
+                label="COMMENT"
+                className="sm:col-span-2 lg:col-span-3"
+              >
                 <input
-                  className={INPUT}
+                  className={FIELD_TEXT}
                   value={draft.comment}
                   maxLength={300}
                   placeholder="e.g. SURCHARGE BAGGAGE"
                   disabled={!r.can_edit}
                   onChange={(e) => set("comment")(e.target.value)}
                 />
-              </label>
-              <label className={LABEL}>
-                REGION
+              </AssetField>
+              <AssetField icon={<Globe />} label="REGION">
                 <input
-                  className={`${INPUT} uppercase`}
+                  className={`${FIELD_TEXT} uppercase`}
                   value={draft.region}
                   maxLength={60}
                   placeholder="e.g. INDONESIA"
                   disabled={!r.can_edit}
                   onChange={(e) => set("region")(e.target.value)}
                 />
-              </label>
-              <label className={LABEL}>
-                SENT EMAIL
+              </AssetField>
+              <AssetField kind="date" label="SENT EMAIL">
                 <input
                   type="date"
-                  className={`${INPUT} cursor-pointer`}
+                  className={`${FIELD_TEXT} cursor-pointer`}
                   onClick={(e) => openDatePicker(e.currentTarget)}
                   value={draft.sent}
                   disabled={!r.can_edit}
                   onChange={(e) => set("sent")(e.target.value)}
                 />
-              </label>
+              </AssetField>
             </div>
             {r.can_edit ? (
               <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
@@ -1155,19 +1160,28 @@ function CaseDialog({
                       ))}
                     </div>
                   </div>
-                  <label className={`${LABEL} min-w-60 grow`}>
-                    Note{" "}
-                    {r.status === "P" && draft.status === "NC" && (
-                      <span className="text-red-700">(reason required)</span>
-                    )}
+                  <AssetField
+                    icon={<StickyNote />}
+                    label={
+                      <>
+                        Note{" "}
+                        {r.status === "P" && draft.status === "NC" && (
+                          <span className="text-red-700">
+                            (reason required)
+                          </span>
+                        )}
+                      </>
+                    }
+                    className="min-w-60 grow"
+                  >
                     <input
-                      className={INPUT}
+                      className={FIELD_TEXT}
                       value={draft.note}
                       maxLength={300}
                       placeholder="Reason for the station when returning to Not clear"
                       onChange={(e) => set("note")(e.target.value)}
                     />
-                  </label>
+                  </AssetField>
                   <button
                     type="button"
                     className={BTN_DARK}
@@ -1206,16 +1220,19 @@ function CaseDialog({
               )}
             </div>
             {r.can_submit ? (
-              <label className={LABEL}>
-                SETTLEMENT
+              <AssetField
+                icon={<FileText />}
+                label="SETTLEMENT"
+                boxClassName="h-auto items-start py-2"
+              >
                 <textarea
-                  className={`${INPUT} h-20 py-2`}
+                  className={`${FIELD_TEXT} h-16 resize-none`}
                   value={settle}
                   maxLength={300}
                   placeholder="What happened and how it was settled, e.g. APPROVED BY CM (ACTUAL WEIGHT 25 KG)"
                   onChange={(e) => settleSet(e.target.value)}
                 />
-              </label>
+              </AssetField>
             ) : (
               <p className="text-sm text-slate-800">{r.settlement || "-"}</p>
             )}
@@ -1436,134 +1453,54 @@ function UploadPanel({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [file, fileSet] = useState<File | null>(null);
-  const [res, resSet] = useState<{
-    data?: ManifestCheckUpload;
-    error?: string;
-  }>();
-  const [busy, start] = useTransition();
-
-  const send = (save: boolean) => {
-    if (!file) return;
-    const form = new FormData();
-    form.set("file", file);
-    start(async () => {
-      const out = await ActionManifestCheckUpload(tab, form, save);
-      resSet(out);
-      if (save && out.data?.saved) onSaved();
-    });
-  };
-  const d = res?.data;
-  const saved = !!d?.saved;
-
+  // Panel upload bersama (sama dengan Master dan perbaikan data Error)
   return (
-    <AssetPanel
+    <AssetUploadPanel<ManifestCheckUpload>
+      id={`check-${tab}`}
       title="Upload CSV (admin columns)"
-      note="1. Download the CSV (every coupon in the current filter with its current values). 2. Fill BAGTAG, SIGN, STAFF NAME, COMMENT, REGION, SENT EMAIL, and STATUS C or NC (NOTE is required when returning P to NC). 3. Upload, check the preview, then save. An empty cell clears that column, an empty STATUS keeps it. SETTLEMENT and data columns are only for reading."
-      action={
-        <button type="button" onClick={onClose} className={BTN_LIGHT}>
-          <X className="h-3.5 w-3.5" /> Close
-        </button>
-      }
-    >
-      <div className="relative flex flex-col gap-3">
-        <AssetLoadingMini show={busy} size="sm" />
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            className="sr-only"
-            id="check-upload"
-            onChange={(e) => {
-              fileSet(e.target.files?.[0] ?? null);
-              resSet(undefined);
-            }}
-          />
-          <label htmlFor="check-upload" className={BTN_LIGHT}>
-            <FileUp className="h-4 w-4" />
-            {file ? "Change file" : "Choose CSV file"}
-          </label>
-          <span className="text-xs text-slate-600">
-            {file ? file.name : "No file chosen (CSV, up to 5 MB)"}
-          </span>
-          <button
-            type="button"
-            className={BTN_LIGHT}
-            disabled={!file || busy}
-            onClick={() => send(false)}
-          >
-            Preview
-          </button>
-          <button
-            type="button"
-            className={BTN_DARK}
-            disabled={!file || busy || !d || saved || d.changed === 0}
-            onClick={() => send(true)}
-            title={!d ? "Preview the file first" : undefined}
-          >
-            <Save className="h-4 w-4" />
-            {d && !saved ? `Save ${nf.format(d.changed)} changes` : "Save"}
-          </button>
-        </div>
-        {res?.error && (
-          <p role="alert" className="text-sm text-red-700">
-            {res.error}
-          </p>
-        )}
-        {d && (
-          <div
-            role="status"
-            className={`rounded-xl p-3 text-sm ring-1 ${
-              saved
-                ? "bg-green-50 text-green-900 ring-green-200"
-                : "bg-slate-50 text-slate-700 ring-slate-200"
-            }`}
-          >
-            {saved
-              ? `Saved: ${nf.format(d.changed)} coupons updated.`
-              : `Preview: ${nf.format(d.changed)} coupons will change.`}{" "}
+      steps={[
+        <>
+          <b>Download</b> the CSV above: every coupon in the current filter with
+          its current values.
+        </>,
+        <>
+          <b>Fill</b> BAGTAG, SIGN, STAFF NAME, COMMENT, REGION, SENT EMAIL and
+          STATUS C or NC (NOTE is required when returning P to NC).
+        </>,
+        <>
+          <b>Upload, check the preview, save.</b> An empty cell clears that
+          column, an empty STATUS keeps it.
+        </>,
+      ]}
+      info="SETTLEMENT and the data columns are only for reading and are not changed by the upload."
+      run={(file, save) => {
+        const form = new FormData();
+        form.set("file", file);
+        return ActionManifestCheckUpload(tab, form, save);
+      }}
+      onSaved={onSaved}
+      onClose={onClose}
+      describe={(d) => ({
+        saved: d.saved,
+        changes: d.changed,
+        saveLabel: `Save ${nf.format(d.changed)} changes`,
+        rejected: d.rejected,
+        errors: d.errors.map((e) => ({
+          line: e.line,
+          key: [e.flight, e.cpn].filter(Boolean).join(" · "),
+          reason: e.reason,
+        })),
+        summary: (
+          <>
+            {d.saved
+              ? `${nf.format(d.changed)} coupons updated.`
+              : `${nf.format(d.changed)} coupons will change.`}{" "}
             {nf.format(d.rows)} rows in file · {nf.format(d.valid)} valid (
             {nf.format(d.clear)} C, {nf.format(d.process)} P,{" "}
             {nf.format(d.not_clear)} NC) · {nf.format(d.unchanged)} unchanged
-            {d.rejected > 0 && (
-              <b className="text-red-800">
-                {" "}
-                · {nf.format(d.rejected)} rejected (not saved)
-              </b>
-            )}
-          </div>
-        )}
-        {d && d.errors.length > 0 && (
-          <AssetDataTable
-            rows={d.errors}
-            rowKey={(r, i) => `${r.line}-${i}`}
-            height="max-h-80"
-            cards={false}
-            columns={[
-              {
-                key: "line",
-                title: "Line",
-                align: "right",
-                render: (r) => cell(r.line),
-              },
-              { key: "flight", title: "Flight", render: (r) => cell(r.flight) },
-              { key: "cpn", title: "Coupon", render: (r) => cell(r.cpn) },
-              {
-                key: "reason",
-                title: "Why rejected",
-                render: (r) => (
-                  <span className="text-xs text-red-800">{r.reason}</span>
-                ),
-              },
-            ]}
-          />
-        )}
-        {d && d.rejected > d.errors.length && (
-          <p className="text-xs text-slate-500">
-            Showing the first {d.errors.length} rejected rows.
-          </p>
-        )}
-      </div>
-    </AssetPanel>
+          </>
+        ),
+      })}
+    />
   );
 }

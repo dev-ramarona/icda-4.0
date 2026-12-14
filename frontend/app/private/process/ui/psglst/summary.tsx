@@ -183,6 +183,14 @@ export default function SummaryPanel({
                 style={{ width: `${Math.max(2, pct)}%` }}
               />
             </div>
+            {(job.outlrs ?? 0) > 0 && (
+              <div className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                {nf.format(job.outlrs ?? 0)} passengers had an unusual revenue
+                amount (above the limit per passenger). It is set to 0 for now,
+                the original value is kept, and they are listed in Revenue Error
+                to fix.
+              </div>
+            )}
             {job.errmsg && (
               <div className="rounded-lg bg-red-50 p-2 text-xs text-red-700 ring-1 ring-red-200">
                 {job.errmsg}

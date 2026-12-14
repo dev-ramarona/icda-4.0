@@ -24,6 +24,29 @@ import {
   queryMasterType,
 } from "../models/model";
 import FormMaster from "./form";
+import { AssetGroupPicker } from "@/assets/picker";
+import { AssetField, FIELD_TEXT } from "@/assets/field";
+
+// Kelompok tabel master di pemilih tabel
+const TABLE_GROUPS = [
+  {
+    label: "Flight & time",
+    subs: ["FLIGHTLIST", "FLIGHTNUMBER", "FLIGHTHOUR", "BLOCKTIME", "MILEAGE"],
+  },
+  {
+    label: "Fare, tax & cost",
+    subs: [
+      "FAREBASE",
+      "TAXES",
+      "CURRENCY",
+      "CLASSLEVEL",
+      "FREEBAGGAGE",
+      "COSTPERHOUR",
+    ],
+  },
+  { label: "Region & seats", subs: ["REGION", "SEATASSIGN"] },
+  { label: "Charter & join flight", subs: ["CHARTER", "JOINFLIGHT"] },
+];
 import { UploadButtons, UploadPanel } from "./upload";
 import { ActionMasterDelete } from "../handlers/action";
 import { RowAction } from "@/assets/table";
@@ -107,16 +130,15 @@ export default function MasterView({
     </div>
   );
   const dateInput = (key: "date_start" | "date_end", label: string) => (
-    <label className="flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-white px-3 text-xs font-semibold text-slate-500 ring ring-slate-200 duration-200 focus-within:ring-2 focus-within:ring-sky-500 hover:bg-slate-50 md:h-8">
-      {label}
+    <AssetField kind="date" prefix={label} className="w-48">
       <input
         type="date"
         value={querys[key] ?? ""}
         onClick={(e) => openDatePicker(e.currentTarget)}
         onChange={(e) => replace({ [key]: e.target.value, page: "" })}
-        className="bg-transparent text-sm font-medium text-slate-700 outline-none"
+        className={`${FIELD_TEXT} cursor-pointer`}
       />
-    </label>
+    </AssetField>
   );
 
   return (
@@ -126,25 +148,37 @@ export default function MasterView({
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Link
             href="/private/master"
-            className="inline-flex h-9 items-center gap-1 rounded-lg bg-white px-3 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 duration-200 hover:bg-slate-50 md:h-8"
+            className="inline-flex h-9 items-center gap-1 rounded-lg bg-white px-3 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 duration-200 hover:bg-slate-50"
           >
             <ChevronLeft className="h-4 w-4" />
             All tables
           </Link>
-          <label className="flex h-9 items-center gap-2 rounded-lg bg-white px-3 text-xs font-semibold text-slate-500 ring-1 ring-slate-200 md:h-8">
-            Table
-            <select
-              value={table.sub}
-              onChange={(e) => router.push(tableHref(e.target.value))}
-              className="cursor-pointer bg-transparent text-sm font-medium text-slate-700 outline-none"
-            >
-              {tables.map((t) => (
-                <option key={t.sub} value={t.sub}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </label>
+          <AssetGroupPicker
+            label="Table"
+            value={table.sub}
+            onChange={(sub) => router.push(tableHref(sub))}
+            groups={TABLE_GROUPS.map((g) => ({
+              label: g.label,
+              items: tables
+                .filter((t) => g.subs.includes(t.sub))
+                .map((t) => ({
+                  key: t.sub,
+                  label: t.title,
+                  desc: t.description,
+                })),
+            })).concat({
+              label: "Other",
+              items: tables
+                .filter(
+                  (t) => !TABLE_GROUPS.some((g) => g.subs.includes(t.sub)),
+                )
+                .map((t) => ({
+                  key: t.sub,
+                  label: t.title,
+                  desc: t.description,
+                })),
+            })}
+          />
         </div>
         <p className="text-center text-sm text-slate-500">
           {table.description}

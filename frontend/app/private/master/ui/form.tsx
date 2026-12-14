@@ -1,5 +1,7 @@
 "use client";
 
+import { Hash } from "lucide-react";
+
 import AssetButton from "@/assets/button";
 import AssetForm from "@/assets/form";
 import { AssetInput, AssetSelect } from "@/assets/input";
@@ -95,7 +97,7 @@ export default function FormMaster({
           const title = f.hint ? `${f.label} (${f.hint})` : f.label;
           return (
             <div key={f.key}>
-              <div className="p-1 text-sm font-medium">
+              <div className="pb-1 text-xs font-semibold text-slate-600">
                 {f.label}
                 {f.required && !readOnly && (
                   <span className="text-red-600"> *</span>
@@ -104,7 +106,6 @@ export default function FormMaster({
               {f.options && f.options.length > 0 && !readOnly ? (
                 <AssetSelect
                   className="h-7 w-full"
-                  titleHide={true}
                   queryKey={VALUE_PREFIX + f.key}
                   titleInput={title}
                   selectVal={f.options}
@@ -113,7 +114,6 @@ export default function FormMaster({
               ) : (
                 <AssetInput
                   className="h-7 w-full"
-                  titleHide={true}
                   queryKey={VALUE_PREFIX + f.key}
                   titleInput={title}
                   typeData={f.type === "date" ? "date" : "text"}
@@ -121,7 +121,11 @@ export default function FormMaster({
                   readOnly={readOnly}
                   stripChars={f.type === "string" ? STRIP_TEXT : STRIP_NUMBER}
                   actionInput={f.upper ? (s) => s.toUpperCase() : undefined}
-                />
+                >
+                  {f.type !== "string" && f.type !== "date" ? (
+                    <Hash />
+                  ) : undefined}
+                </AssetInput>
               )}
             </div>
           );

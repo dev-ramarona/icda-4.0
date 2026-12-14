@@ -1,6 +1,7 @@
 package fncMnfsmr
 
 import (
+	fncApndix "backend/main/process/apndix/function"
 	handlerPublic "backend/public/handlers"
 	"context"
 	"errors"
@@ -89,6 +90,7 @@ type JobState struct {
 	Dayfin  int    `json:"dayfin"`
 	Totflt  int64  `json:"totflt"`
 	Totrow  int64  `json:"totrow"`
+	Outlrs  int64  `json:"outlrs"` // baris angka tidak wajar yang di-0-kan + ditandai
 	Startd  string `json:"startd"`
 	Finshd  string `json:"finshd"`
 	Result  string `json:"result"` // Done | Error | Stopped
@@ -172,22 +174,24 @@ func MissingDays(days []int32) ([]int32, error) {
 	defer cancel()
 	db := handlerPublic.Client.Database(handlerPublic.MongoDBName)
 
-	built := map[int32]int64{}
+	type logRow struct {
+		Datefl int32 `bson:"datefl"`
+		Srcrow int64 `bson:"srcrow"`
+		Olrchk bool  `bson:"olrchk"`
+	}
+	built := map[int32]logRow{}
 	cur, err := db.Collection(LogCollection).Find(ctx,
 		bson.M{"datefl": bson.M{"$gte": days[0], "$lte": days[len(days)-1]}},
-		options.Find().SetProjection(bson.M{"_id": 0, "datefl": 1, "srcrow": 1}))
+		options.Find().SetProjection(bson.M{"_id": 0, "datefl": 1, "srcrow": 1, "olrchk": 1}))
 	if err != nil {
 		return nil, fmt.Errorf("baca log summary: %w", err)
 	}
-	var logs []struct {
-		Datefl int32 `bson:"datefl"`
-		Srcrow int64 `bson:"srcrow"`
-	}
+	var logs []logRow
 	if err := cur.All(ctx, &logs); err != nil {
 		return nil, fmt.Errorf("baca log summary: %w", err)
 	}
 	for _, l := range logs {
-		built[l.Datefl] = l.Srcrow
+		built[l.Datefl] = l
 	}
 
 	// Hitung psgdtl per tanggal (index datefl), beberapa sekaligus
@@ -213,7 +217,8 @@ func MissingDays(days []int32) ([]int32, error) {
 				}
 				return
 			}
-			if n != built[day] {
+			// Belum lengkap, atau angka tidak wajarnya belum pernah diperiksa
+			if b := built[day]; n != b.Srcrow || (n > 0 && !b.Olrchk) {
 				missing = append(missing, day)
 			}
 		}(day)
@@ -266,11 +271,12 @@ func Start(from, to int32, missing bool, updtby string) error {
 			})
 			running.Store(false)
 		}()
-		err := runDays(days, updtby, func(day int32, i int, flights int, rows int64) {
+		err := runDays(days, updtby, func(day int32, i int, flights int, rows int64, outliers int) {
 			setState(func(s *JobState) {
 				s.Datenw, s.Dayfin = day, i
 				s.Totflt += int64(flights)
 				s.Totrow += rows
+				s.Outlrs += int64(outliers)
 			})
 		})
 		setState(func(s *JobState) {
@@ -285,7 +291,7 @@ func Start(from, to int32, missing bool, updtby string) error {
 
 // runDays membangun tanggal satu per satu dengan lock. progress dipanggil
 // setelah tiap tanggal selesai.
-func runDays(days []int32, updtby string, progress func(day int32, done int, flights int, rows int64)) error {
+func runDays(days []int32, updtby string, progress func(day int32, done int, flights int, rows int64, outliers int)) error {
 	if err := waitLock(0); err != nil {
 		if errors.Is(err, ErrBusy) {
 			return errors.New("rebuild lain sedang berjalan (server lain / CLI), coba lagi nanti")
@@ -302,11 +308,19 @@ func runDays(days []int32, updtby string, progress func(day int32, done int, fli
 		if err != nil || !ok {
 			return fmt.Errorf("lock hilang di tanggal %d: %v", day, err)
 		}
+		// Angka tidak wajar di-0-kan + ditandai dulu (total psgsmr ikut dihitung
+		// ulang), baru summary dibangun dari data yang sudah bersih
+		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		outliers, err := fncApndix.OutlierClean(cctx, bson.M{"datefl": day})
+		ccancel()
+		if err != nil {
+			return fmt.Errorf("tanggal %d: periksa angka: %w", day, err)
+		}
 		flights, rows, err := Rebuild(Scope{Datefl: day}, updtby, free)
 		if err != nil {
 			return fmt.Errorf("tanggal %d: %w", day, err)
 		}
-		progress(day, i+1, flights, rows)
+		progress(day, i+1, flights, rows, outliers)
 	}
 	return nil
 }
@@ -319,9 +333,9 @@ func Backfill(from, to int32, updtby string) error {
 		return err
 	}
 	start := time.Now()
-	return runDays(days, updtby, func(day int32, done int, flights int, rows int64) {
-		log.Printf("mnfsmr: %06d selesai (%d/%d): %d flight, %d baris, %s", day, done, len(days),
-			flights, rows, time.Since(start).Round(time.Second))
+	return runDays(days, updtby, func(day int32, done int, flights int, rows int64, outliers int) {
+		log.Printf("mnfsmr: %06d selesai (%d/%d): %d flight, %d baris, %d angka tidak wajar, %s", day, done, len(days),
+			flights, rows, outliers, time.Since(start).Round(time.Second))
 	})
 }
 

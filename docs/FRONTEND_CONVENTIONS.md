@@ -63,3 +63,60 @@ if (prop !== seen) {
 ```
 
 Nilai yang bisa dihitung dari prop (label, daftar hasil cari) dihitung langsung, bukan disimpan di state.
+
+## Kolom isian: satu bentuk (`assets/field.tsx`)
+
+Semua kolom isian di semua halaman (teks, angka, tanggal, password, email, select, cari, textarea) memakai
+bentuk yang sama:
+
+- Kotak `FIELD_BOX`: putih, `rounded-lg`, `ring-1 ring-slate-200`, tinggi `FIELD_H` (`h-9`, satu ukuran di
+  mobile & desktop), cincin biru saat fokus, otomatis abu-abu kalau kontrolnya `disabled`.
+- **Ikon di kiri selalu ada.** Default per jenis (`FieldKind`: text, number, date, password, email, search,
+  select); beri ikon sendiri kalau ada yang lebih jelas (Plane, Route, Tag, ...).
+- Nilai `text-sm font-medium`; placeholder abu-abu biasa. **Tidak ada label melayang.**
+- Label: di **form** di atas kotak (`label`, `FIELD_LABEL` text-xs semibold); di **toolbar** sebagai awalan di
+  dalam kotak (`prefix`).
+- Komponen: `AssetField` (bungkus `<input>/<select>/<textarea>` dengan `FIELD_TEXT`), `AssetInput` /
+  `AssetSelect` (`assets/input.tsx`, sudah memakai bentuk ini; `titleInput` = placeholder), `AssetSearchBox`,
+  `AssetFilterSelect`, `AssetGroupPicker`, `DateField` (Process). Jangan menulis kelas input sendiri.
+
+## Toolbar & filter: rata tengah, label di dalam
+
+- Semua kontrol dan tombol di baris toolbar setinggi `FIELD_H`; grup segmented `min-h-9` dengan tombol
+  `flex items-center` (bukan `py-*`), teks tombol `text-xs`.
+- `AssetToolbar` (rata tengah): baris 1 hanya kotak cari (tombol di sebelahnya terbaca seperti "submit");
+  baris 2 filter & tampilan, lalu garis pemisah dan aksi (Create / Upload / CSV); baris 3 chip filter aktif ×.
+  Urutan filter: rentang → pengelompokan → filter data → sort → tampilan kolom.
+- Form cari dengan tombol submit (Detail): baris isian, lalu [Search] [Reset] | [Download] [Upload fixes].
+- `AssetSegment` `showLabel` untuk awalan; `AssetFilterSelect` `highlight` = biru kalau bukan "All ...".
+- Baris yang membungkus: `flex flex-wrap items-center justify-center gap-2` (bukan `items-end` + `pt-6`).
+
+## Pilihan panjang: `AssetGroupPicker` (`assets/picker.tsx`)
+
+Untuk memilih satu dari banyak pilihan (lebih dari 4), jangan pakai deretan tombol segmented yang melipat atau
+`<select>` polos. Pakai `AssetGroupPicker`: tombol berisi pilihan aktif + badge, daftar berkelompok dengan
+deskripsi singkat dan badge jumlah (`count`, `countLabel`, `tone` alert/warn/plain; `null` = sedang dihitung).
+Keyboard (panah, Home/End, Enter, Esc) dan klik di luar sudah ditangani. 4 pilihan atau kurang otomatis tampil
+sebagai segmented. Dipakai di: format Detail (`flight/ui/detail/formats.tsx`, jumlah dari
+`/flight/detail-format-counts`), tab kasus Manifest (`flight/ui/manifest/tabs.tsx`, "to check" dari
+`/flight/manifest-tab-counts`), tabel Master, dan Group by Aggregates.
+
+Tombolnya bergaya toolbar (label = awalan di dalam tombol). Untuk pemilih utama halaman di filter bar flight
+pakai prop `lead` di `FlightFilterBar` (mis. Manifest case, sejajar posisi Region di Revenue). Di mobile
+`lead` tampil sebagai baris sendiri yang selalu terlihat.
+
+Daftar pilihannya dirender ke `<body>` (`AssetPortal`, `fixed z-40`) dan mengikuti tombol saat scroll/resize,
+jadi aman ditaruh di dalam induk yang `overflow` (mis. toolbar `AssetLayoutScrolly`) tanpa terpotong.
+
+Halaman flight (Revenue, Cargo, Manifest) tidak memakai navigasi seksi (Insight / Aggregates / Detail) di
+bawah header: urutan halaman sudah dari ringkas ke rinci.
+
+## Upload CSV: `AssetUploadPanel` (`assets/upload.tsx`)
+
+Semua upload CSV memakai satu panel: 3 langkah bernomor (download / isi / upload), catatan efek (`info`), pilih
+file, Preview, Save, ringkasan, tabel baris ditolak, peringatan nilai tidak wajar + centang konfirmasi, dan alasan
+tombol Save mati tertulis (bukan hanya tooltip). Halaman hanya mengirim `run(file, save, confirm)` dan
+`describe(data)` (ringkasan, jumlah perubahan, baris ditolak, peringatan, tabel khusus di `details`), plus
+`controls` / `resetKey` kalau perlu pilihan tambahan (mis. Date order di Master). Tombol upload diletakkan di
+samping tombol Download / Template, karena alurnya satu rangkaian. Dipakai di: Master Charter / Join Flight,
+Upload fixes (Revenue / Manifest Error), sheet Surcharge.

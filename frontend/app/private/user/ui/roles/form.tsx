@@ -102,10 +102,11 @@ export default function FormRoles({
         queryVal={actionData?.createn ? "create" : "update"}
       />
       <div>
-        <div className="p-1 text-sm font-medium">Role key</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Role key
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="key"
           stripChars={STRIP_ACCESS_KEY}
           actionInput={toAccessKey}
@@ -118,10 +119,9 @@ export default function FormRoles({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Title</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Title</div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="title"
           stripChars={STRIP_FREE_TEXT}
           titleInput="e.g Revenue Jawa"
@@ -132,10 +132,11 @@ export default function FormRoles({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Description</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Description
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="description"
           stripChars={STRIP_FREE_TEXT}
           titleInput="What this role can do"
@@ -146,7 +147,9 @@ export default function FormRoles({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Data filter</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Data filter
+        </div>
         <div className="px-1 pb-1 text-xs text-slate-500">
           Leave the field empty to allow all data. Separate values with |
         </div>
@@ -165,7 +168,6 @@ export default function FormRoles({
                   {/* Filter baris khusus (infant, wchr, ...) ada di format */}
                   <AssetSelect
                     className="h-7 w-full"
-                    titleHide={true}
                     queryKey="field"
                     titleInput="No filter"
                     selectVal={[
@@ -183,7 +185,6 @@ export default function FormRoles({
                   <div className="p-1 text-xs font-medium">Operator</div>
                   <AssetSelect
                     className="h-7 w-14"
-                    titleHide={true}
                     queryKey="operator"
                     titleInput="in / out"
                     selectVal={["in", "out"]}
@@ -196,7 +197,6 @@ export default function FormRoles({
                   <div className="p-1 text-xs font-medium">Value</div>
                   <AssetInput
                     className="h-7 w-full"
-                    titleHide={true}
                     queryKey="value"
                     titleInput="e.g REG Jawa|REG Bali-NTT"
                     typeData="text"
@@ -252,10 +252,9 @@ export default function FormRoles({
         onChange={formatsSet}
       />
       <div className="col-span-1">
-        <div className="p-1 text-sm font-medium">Status</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Status</div>
         <AssetSelect
           className="h-7 w-full"
-          titleHide={true}
           queryKey="status"
           titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}

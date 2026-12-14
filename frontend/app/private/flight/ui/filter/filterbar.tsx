@@ -1,25 +1,29 @@
 "use client";
 
+import { AssetField, FIELD_TEXT } from "@/assets/field";
 // Filter bar flight (sticky), dipakai Revenue, Cargo dan Manifest:
 // airline (multi, double-click = hanya ini), region (opsional), origin,
 // reset, periode (opsional) dan tanggal ‹ › dalam batas data. Langsung
 // bereaksi, tapi data baru diambil 350 ms setelah klik terakhir.
 // Mobile (< md): yang menempel hanya 1 baris (tanggal + tombol Filters);
 // airline/region/origin/periode dibuka lewat tombol Filters.
+// lead: pemilih utama halaman (mis. Manifest case) di awal bar, selalu
+// terlihat (mobile: baris sendiri di atas). Berlaku langsung, tanpa jeda.
 
 import { openDatePicker } from "@/assets/date";
 import { AssetStickyBar } from "@/assets/sticky";
 import {
   CalendarDays,
+  MapPin,
+  PlaneTakeoff,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   LoaderCircle,
   RotateCcw,
-  Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import {
   addDays,
   airlineName,
@@ -58,6 +62,7 @@ export default function FlightFilterBar({
   rangeLabel,
   pending,
   onApply,
+  lead,
 }: {
   options: FlightFilterOptions;
   date: string; // yyyy-mm-dd
@@ -69,6 +74,7 @@ export default function FlightFilterBar({
   rangeLabel?: string; // mis. "03 Dec - 09 Dec 2026" untuk periode > 1 hari
   pending: boolean;
   onApply: (p: FlightFilterParams) => void;
+  lead?: ReactNode;
 }) {
   const [state, setState] = useState({
     date,
@@ -118,7 +124,7 @@ export default function FlightFilterBar({
 
   const periodChips = periods && (
     <div
-      className="flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
+      className="flex min-h-9 max-w-full items-stretch gap-0.5 overflow-x-auto rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
       role="group"
       aria-label="Period"
     >
@@ -141,7 +147,7 @@ export default function FlightFilterBar({
     <>
       {/* Airline: di mobile satu baris yang bisa digeser */}
       <div
-        className="flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-white p-0.5 ring-1 ring-slate-200 md:flex-wrap md:overflow-visible"
+        className="flex min-h-9 max-w-full items-stretch gap-0.5 overflow-x-auto rounded-lg bg-white p-0.5 ring-1 ring-slate-200 md:flex-wrap md:overflow-visible"
         role="group"
         aria-label="Airline"
       >
@@ -171,6 +177,7 @@ export default function FlightFilterBar({
         {showRegion && (
           <MultiSelect
             label="Region"
+            icon={<MapPin />}
             allLabel="All regions"
             values={options.regions ?? []}
             selected={state.rg}
@@ -180,6 +187,7 @@ export default function FlightFilterBar({
         )}
         <MultiSelect
           label="Origin"
+          icon={<PlaneTakeoff />}
           allLabel="All origins"
           values={options.departures}
           selected={state.og}
@@ -189,7 +197,7 @@ export default function FlightFilterBar({
           <button
             type="button"
             onClick={() => update({ al: [], rg: [], og: [] })}
-            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-500 ring ring-slate-200 duration-200 hover:bg-slate-50 md:h-8 md:w-8 md:px-0"
+            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-500 ring ring-slate-200 duration-200 hover:bg-slate-50 md:px-0"
             aria-label="Reset airline, region and origin filters"
             title="Reset filters"
           >
@@ -204,6 +212,7 @@ export default function FlightFilterBar({
   return (
     <AssetStickyBar>
       <div className="relative flex flex-col gap-2 rounded-xl bg-slate-100/90 p-2 shadow-md ring shadow-slate-200 ring-white backdrop-blur-md md:flex-row md:flex-wrap md:items-center">
+        {lead}
         {/* Desktop: filter di baris yang sama */}
         <div className="hidden md:contents">{filters}</div>
 
@@ -264,7 +273,7 @@ export default function FlightFilterBar({
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <label className="relative flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-white px-3 text-sm font-medium text-slate-700 ring ring-slate-200 duration-200 focus-within:ring-2 focus-within:ring-sky-500 hover:bg-slate-50 md:h-8 md:flex-none">
+              <label className="relative flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-white px-3 text-sm font-medium text-slate-700 ring ring-slate-200 duration-200 focus-within:ring-2 focus-within:ring-sky-500 hover:bg-slate-50 md:flex-none">
                 <CalendarDays
                   className="h-4 w-4 shrink-0 text-slate-400"
                   aria-hidden="true"
@@ -315,10 +324,10 @@ export default function FlightFilterBar({
 }
 
 const ARROW =
-  "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-600 ring ring-slate-200 duration-200 hover:bg-slate-50 disabled:cursor-default disabled:opacity-40 md:h-8 md:w-8";
+  "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-600 ring ring-slate-200 duration-200 hover:bg-slate-50 disabled:cursor-default disabled:opacity-40";
 
 const chip = (active: boolean) =>
-  `shrink-0 cursor-pointer rounded-md px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap duration-200 md:py-1 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none ${
+  `flex shrink-0 cursor-pointer items-center rounded-md px-2.5 text-xs font-semibold whitespace-nowrap duration-200 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none ${
     active ? "bg-sky-800 text-white" : "text-slate-600 hover:bg-slate-100"
   }`;
 
@@ -330,7 +339,9 @@ function MultiSelect({
   selected,
   display = (v) => v,
   onChange,
+  icon,
 }: {
+  icon: React.ReactNode;
   label: string;
   allLabel: string;
   values: string[];
@@ -367,12 +378,15 @@ function MultiSelect({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`flex h-9 cursor-pointer items-center gap-1 rounded-lg px-3 text-xs font-semibold ring duration-200 md:h-8 ${
+        className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ring duration-200 ${
           selected.length
             ? "bg-sky-50 text-sky-900 ring-sky-300"
             : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"
         }`}
       >
+        <span className="flex h-4 w-4 shrink-0 text-slate-400 [&_svg]:h-4 [&_svg]:w-4">
+          {icon}
+        </span>
         {label}
         {selected.length > 0 && ` (${selected.length})`}
         <ChevronDown
@@ -381,16 +395,15 @@ function MultiSelect({
       </button>
       {open && (
         <div className="absolute inset-x-2 z-30 mt-1 rounded-xl bg-white p-2 shadow-lg ring-1 ring-slate-200 md:inset-x-auto md:left-0 md:w-72">
-          <div className="flex items-center gap-1.5 rounded-lg bg-slate-100 px-2">
-            <Search className="h-3.5 w-3.5 text-slate-400" />
+          <AssetField kind="search">
             <input
               autoFocus
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={`Search ${label.toLowerCase()}...`}
-              className="h-8 w-full bg-transparent text-sm outline-none"
+              className={FIELD_TEXT}
             />
-          </div>
+          </AssetField>
           <button
             type="button"
             onClick={() => onChange([])}

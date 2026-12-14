@@ -91,10 +91,11 @@ export default function FormPermits({
       {/* Saat update, segmen permit tidak bisa diubah karena membentuk key */}
       {!create && (
         <div className="col-span-1 md:col-span-2">
-          <div className="p-1 text-sm font-medium">Permit key</div>
+          <div className="pb-1 text-xs font-semibold text-slate-600">
+            Permit key
+          </div>
           <AssetInput
             className="h-7 w-full"
-            titleHide={true}
             queryKey="key"
             stripChars={STRIP_ACCESS_KEY}
             actionInput={toAccessKey}
@@ -107,10 +108,11 @@ export default function FormPermits({
         </div>
       )}
       <div>
-        <div className="p-1 text-sm font-medium">Menu / Sub</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Menu / Sub
+        </div>
         <AssetSelect
           className="h-7 w-full"
-          titleHide={true}
           queryKey="menusub"
           titleInput="Select menu / sub"
           selectVal={menuSubOptions(menus)}
@@ -123,10 +125,9 @@ export default function FormPermits({
         </AssetSelect>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Method</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Method</div>
         <AssetSelect
           className="h-7 w-full"
-          titleHide={true}
           queryKey="method"
           titleInput="Select method"
           selectVal={["GET", "POST", "PATCH", "PUT", "DELETE"]}
@@ -137,10 +138,9 @@ export default function FormPermits({
         </AssetSelect>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Module</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Module</div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="module"
           stripChars={STRIP_ACCESS_SEGMENT}
           actionInput={toAccessKey}
@@ -153,10 +153,9 @@ export default function FormPermits({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Action</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Action</div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="permit_action"
           stripChars={STRIP_ACCESS_SEGMENT}
           actionInput={toAccessKey}
@@ -169,10 +168,9 @@ export default function FormPermits({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Title</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Title</div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="title"
           stripChars={STRIP_FREE_TEXT}
           titleInput="e.g View Revenue Insight"
@@ -183,10 +181,11 @@ export default function FormPermits({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Description</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Description
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="description"
           stripChars={STRIP_FREE_TEXT}
           titleInput="What this permit allows"
@@ -197,10 +196,11 @@ export default function FormPermits({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Endpoint</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Endpoint
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="endpoint"
           stripChars={STRIP_ENDPOINT}
           actionInput={toEndpoint}
@@ -212,10 +212,9 @@ export default function FormPermits({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Status</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Status</div>
         <AssetSelect
           className="h-7 w-full"
-          titleHide={true}
           queryKey="status"
           titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}

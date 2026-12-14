@@ -79,10 +79,11 @@ export default function FormAccounts({
         queryVal={actionData?.createn ? "create" : "update"}
       />
       <div>
-        <div className="p-1 text-sm font-medium">Username</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Username
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="username"
           titleInput="e.g johndoe"
           typeData="text"
@@ -93,10 +94,11 @@ export default function FormAccounts({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Password</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Password
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="password"
           titleInput={
             actionData?.createn
@@ -110,10 +112,11 @@ export default function FormAccounts({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Staff Name</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Staff Name
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="namefull"
           stripChars={STRIP_FREE_TEXT}
           titleInput="e.g John Doe"
@@ -124,10 +127,11 @@ export default function FormAccounts({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Staff Email</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Staff Email
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="email"
           titleInput="e.g john.doe@company.com"
           typeData="email"
@@ -137,10 +141,9 @@ export default function FormAccounts({
         </AssetInput>
       </div>
       <div className="col-span-1 md:col-span-2">
-        <div className="p-1 text-sm font-medium">Roles</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Roles</div>
         <AssetSelect
           className="h-7 w-full"
-          titleHide={true}
           queryKey="role"
           titleInput="Select role"
           selectVal={keyRoles}
@@ -150,10 +153,9 @@ export default function FormAccounts({
         </AssetSelect>
       </div>
       <div className="col-span-1 md:col-span-2">
-        <div className="p-1 text-sm font-medium">Status</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Status</div>
         <AssetSelect
           className="h-7 w-full"
-          titleHide={true}
           queryKey="status"
           titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}

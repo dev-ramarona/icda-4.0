@@ -15,7 +15,6 @@ import {
   SearchCode,
   SearchX,
 } from "lucide-react";
-import AssetButton from "@/assets/button";
 import { AssetDownload } from "@/assets/download";
 import { queryFlightType } from "../../models/model";
 import { FormEvent, useState } from "react";
@@ -49,11 +48,13 @@ export default function SearchDetail({
   date,
   rangeDate,
   downloadFormat,
+  actions,
 }: {
   querys: queryFlightType;
   date: string; // tanggal default (data terakhir)
   rangeDate?: number[]; // [min, max] yymmdd, batas pilihan input tanggal
   downloadFormat?: string; // key format yang tampil; kosong = tidak boleh download
+  actions?: React.ReactNode; // tombol tambahan di samping Download (mis. Upload fixes)
 }) {
   const [queryReplace, wait] = HandleQueryReplace();
 
@@ -99,105 +100,97 @@ export default function SearchDetail({
     queryReplace(params);
   };
 
+  // Isian pencarian: label = awalan di dalam kotak (standar toolbar)
+  const field = (
+    key: keyof queryFlightType,
+    prefix: string,
+    placeholder: string,
+    icon: React.ReactNode,
+    width = "w-48",
+  ) => (
+    <AssetInput
+      className={width}
+      queryKey={key}
+      prefix={prefix}
+      titleInput={placeholder}
+      typeData="text"
+      queryVal={querys[key] as string | undefined}
+      actionInput={(v) => v.toUpperCase()}
+    >
+      {icon}
+    </AssetInput>
+  );
+
   return (
     <AssetLayoutScrolly className="h-fit p-1">
       <AssetLoading show={wait} size="sm" />
-      <form
-        onSubmit={funcSearch}
-        className="flex flex-wrap items-center justify-center gap-x-3 gap-y-6 px-1 pt-6 pb-1"
-      >
-        <div className="flex items-center gap-1">
+      <form onSubmit={funcSearch} className="flex flex-col gap-2 p-1">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <AssetInput
-            className="h-8 w-36 md:w-40"
+            className="w-48"
             queryKey="dot_start_detail"
-            titleInput="Date flown start"
+            prefix="From"
             typeData="date"
             rangeDate={rangeDate}
             queryVal={start}
             action={(e) => changeStart(e.target.value)}
           >
-            <CalendarArrowDown className="text-slate-400" />
+            <CalendarArrowDown />
           </AssetInput>
-          <div className="mx-1 h-6 w-1 rotate-12 rounded-full bg-slate-400" />
           <AssetInput
-            className="h-8 w-36 md:w-40"
+            className="w-48"
             queryKey="dot_end_detail"
-            titleInput="Date flown end (max 31 days)"
+            prefix="To"
             typeData="date"
             rangeDate={rangeDate}
             queryVal={end}
             action={(e) => changeEnd(e.target.value)}
           >
-            <CalendarArrowUp className="text-slate-400" />
+            <CalendarArrowUp />
+          </AssetInput>
+          {field("airline_detail", "Airline", "JT", <Plane />, "w-36")}
+          {field(
+            "flight_number_detail",
+            "Flight",
+            "706",
+            <PlaneLanding />,
+            "w-36",
+          )}
+          {field("departure_detail", "Depart", "CGK", <PlaneTakeoff />, "w-40")}
+          {field("route_detail", "Route", "CGK-DPS", <Route />, "w-44")}
+          <AssetInput
+            className="w-72"
+            queryKey="search_detail"
+            prefix="Find"
+            titleInput="Ticket, PNR or passenger name"
+            typeData="text"
+            queryVal={querys.search_detail}
+          >
+            <ContactRound />
           </AssetInput>
         </div>
-        <AssetInput
-          className="h-8 w-36 md:w-40"
-          queryKey="airline_detail"
-          titleInput="Airline (e.g JT)"
-          typeData="text"
-          queryVal={querys.airline_detail}
-          actionInput={(s) => s.toUpperCase()}
-        >
-          <Plane className="text-slate-400" />
-        </AssetInput>
-        <AssetInput
-          className="h-8 w-36 md:w-40"
-          queryKey="flight_number_detail"
-          titleInput="Flight number"
-          typeData="text"
-          queryVal={querys.flight_number_detail}
-          actionInput={(s) => s.toUpperCase()}
-        >
-          <PlaneLanding className="text-slate-400" />
-        </AssetInput>
-        <AssetInput
-          className="h-8 w-36 md:w-40"
-          queryKey="departure_detail"
-          titleInput="Departure (e.g CGK)"
-          typeData="text"
-          queryVal={querys.departure_detail}
-          actionInput={(s) => s.toUpperCase()}
-        >
-          <PlaneTakeoff className="text-slate-400" />
-        </AssetInput>
-        <AssetInput
-          className="h-8 w-36 md:w-40"
-          queryKey="route_detail"
-          titleInput="Route (e.g CGK-DPS)"
-          typeData="text"
-          queryVal={querys.route_detail}
-          actionInput={(s) => s.toUpperCase()}
-        >
-          <Route className="text-slate-400" />
-        </AssetInput>
-        <AssetInput
-          className="h-8 w-48 md:w-56"
-          queryKey="search_detail"
-          titleInput="Ticket, PNR or passenger name"
-          typeData="text"
-          queryVal={querys.search_detail}
-        >
-          <ContactRound className="text-slate-400" />
-        </AssetInput>
-        <div className="flex w-full items-center justify-center gap-1 md:w-fit">
-          <AssetButton
-            className="h-8 w-10"
-            color="dark"
-            active="pasive"
+        <div className="flex flex-wrap items-center justify-center gap-2 border-t border-slate-200/70 pt-2">
+          <button
             type="submit"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-sky-800 px-3 text-xs font-semibold text-white duration-200 hover:bg-sky-700"
           >
-            <SearchCode className="h-5 text-slate-100" strokeWidth="2.5" />
-          </AssetButton>
-          <AssetButton
-            className="h-8 w-10"
-            color="danger"
-            active="pasive"
+            <SearchCode className="h-4 w-4" aria-hidden="true" />
+            Search
+          </button>
+          <button
             type="button"
-            action={() => functReset()}
+            onClick={() => functReset()}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 duration-200 hover:bg-slate-50"
           >
-            <SearchX className="h-5 text-white" strokeWidth="2.5" />
-          </AssetButton>
+            <SearchX className="h-4 w-4" aria-hidden="true" />
+            Reset
+          </button>
+          {((downloadFormat && date) || actions) && (
+            <span
+              className="mx-1 hidden h-6 w-px bg-slate-300 sm:block"
+              aria-hidden="true"
+            />
+          )}
           {downloadFormat && date && (
             <AssetDownload
               target="flight-details"
@@ -213,6 +206,7 @@ export default function SearchDetail({
               }}
             />
           )}
+          {actions}
         </div>
       </form>
     </AssetLayoutScrolly>

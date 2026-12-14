@@ -16,7 +16,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -48,51 +47,9 @@ func syncCharter(ctx context.Context, old, doc bson.M) (int64, error) {
 	return n, err
 }
 
-// ------------------------------------------------------------
-// Rebuild summary manifest (region & fare ikut dibaca summary) di belakang:
-// satu pekerja, scope yang sama digabung, supaya upload banyak baris tidak
-// menahan respons atau menjalankan rebuild dobel.
-// ------------------------------------------------------------
-
-var (
-	smrOnce    sync.Once
-	smrMu      sync.Mutex
-	smrPending = map[fncApndix.ChrterKey]bool{}
-	smrWake    = make(chan struct{}, 1)
-)
-
+// queueSummary: rebuild summary manifest flight itu di belakang
 func queueSummary(k fncApndix.ChrterKey) {
-	smrOnce.Do(func() { go summaryWorker() })
-	smrMu.Lock()
-	smrPending[k] = true
-	smrMu.Unlock()
-	select {
-	case smrWake <- struct{}{}:
-	default:
-	}
-}
-
-func summaryWorker() {
-	for range smrWake {
-		for {
-			smrMu.Lock()
-			var k fncApndix.ChrterKey
-			found := false
-			for key := range smrPending {
-				k, found = key, true
-				delete(smrPending, key)
-				break
-			}
-			smrMu.Unlock()
-			if !found {
-				break
-			}
-			scope := fncMnfsmr.Scope{Datefl: k.Datefl, Airlfl: []string{k.Airlfl}, Flnbfl: k.Flnbfl, Depart: k.Depart()}
-			if _, err := fncMnfsmr.AfterProcess(scope, "MASTER"); err != nil {
-				log.Printf("summary manifest setelah charter %s gagal: %v", k, err)
-			}
-		}
-	}
+	fncMnfsmr.QueueRebuild(fncMnfsmr.Scope{Datefl: k.Datefl, Airlfl: []string{k.Airlfl}, Flnbfl: k.Flnbfl, Depart: k.Depart()}, "MASTER")
 }
 
 // removeCharter: flight dikembalikan dari cadangan sebelum baris dihapus

@@ -382,13 +382,18 @@ func DetailFormats(c *gin.Context) {
 		return
 	}
 	type option struct {
-		Key   string `json:"key"`
-		Title string `json:"title"`
-		Sub   string `json:"sub"`
+		Key         string `json:"key"`
+		Title       string `json:"title"`
+		Sub         string `json:"sub"`
+		Description string `json:"description,omitempty"`
+		// Format Error yang boleh diperbaiki lewat upload (permit UPLOAD)
+		CanUpload bool `json:"can_upload,omitempty"`
 	}
 	list := []option{}
 	for _, f := range formats {
-		list = append(list, option{Key: f.Key, Title: f.Title, Sub: f.Sub})
+		_, fixable := fixModes[f.Sub]
+		list = append(list, option{Key: f.Key, Title: f.Title, Sub: f.Sub, Description: f.Description,
+			CanUpload: fixable && strings.HasSuffix(f.Key, ":ERROR") && canFixUpload(claims, f.Sub)})
 	}
 
 	// Rentang tanggal (min/max input tanggal) & default = tanggal terakhir.

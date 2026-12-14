@@ -1,6 +1,7 @@
 "use client";
 
 import { AssetPortal } from "@/assets/portal";
+import { DIVISION, ERPART } from "@/lib/psglst";
 
 // Halaman proses Passenger List (psglst): form jalankan proses, status
 // berjalan (dipoll tiap 3 detik), error log Pending (retry / ignore), dan
@@ -8,8 +9,10 @@ import { AssetPortal } from "@/assets/portal";
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { EyeOff, Play, RotateCcw } from "lucide-react";
-import { AssetPanel } from "@/assets/panel";
+import { EyeOff, Plane, PlaneTakeoff, Play, RotateCcw } from "lucide-react";
+import { AssetPanel, AssetSegment } from "@/assets/panel";
+import { AssetFilterSelect } from "@/assets/select";
+import { AssetField, FIELD_TEXT } from "@/assets/field";
 import { AssetStatus } from "@/assets/status";
 import { AssetDataTable, DataColumn } from "@/assets/table";
 import { HandleQueryReplace } from "@/lib/query";
@@ -21,7 +24,6 @@ import {
   DateField,
   daysAgoIso,
   Fact,
-  FIELD,
   fmtIso,
   fmtTimeup,
   isoToYymmdd,
@@ -32,6 +34,7 @@ import {
   ActionPsglstRun,
   ActionPsglstStatus,
 } from "../../handlers/action";
+import { ActionIssueRun } from "@/app/private/flight/handlers/issues-action";
 import SummaryPanel from "./summary";
 import {
   MnfsmrStatus,
@@ -43,26 +46,15 @@ import {
 } from "../../models/process";
 
 // Penjelasan singkat tiap jenis error (erpart) dari proses lama
-const ERPART: Record<string, string> = {
-  sssion: "Sabre login failed",
-  fllstl: "Flight list failed",
-  fldtil: "Flight detail failed",
-  flhour: "Flight hour missing",
-  blockt: "Block time missing in master",
-  blockc: "Flight hour ≠ block time",
-  fllist: "Flight not closed yet",
-  psglst: "Passenger list failed",
-  psgdtl: "Passengers incomplete",
-  provnc: "Region missing in master",
-};
-const DIVISION: Record<string, string> = {
-  MNFEST: "Manifest",
-  SLSRPT: "Sales report",
-};
 
 export default function PsglstView({
   canRun,
   date,
+  allDates,
+  erpart,
+  division,
+  parts,
+  divisions,
   config,
   status,
   errlog,
@@ -73,6 +65,11 @@ export default function PsglstView({
 }: {
   canRun: boolean;
   date: string;
+  allDates: boolean; // Pending errors semua tanggal
+  erpart: string; // filter jenis error ("" = semua)
+  division: string; // filter divisi ("" = semua yang boleh)
+  parts: { _id: string; count: number }[]; // jumlah per jenis (pilihan filter)
+  divisions: string[] | null; // divisi yang ditangani user (null = semua)
   config: PsglstConfig;
   status: PsglstJob | null;
   errlog: PsglstErrlog[];
@@ -178,9 +175,31 @@ export default function PsglstView({
       erignr: ignore ? row.prmkey : "",
     });
   };
+  // Penanggung jawab error tanpa permit proses: Retry / Ignore divisinya
+  const handles = (row: PsglstErrlog) =>
+    canRun || !!divisions?.includes(row.erdvsn);
+  const issueRun = async (row: PsglstErrlog, ignore: boolean) => {
+    if (
+      !window.confirm(
+        `${ignore ? "Ignore" : "Retry"} ${ERPART[row.erpart] ?? row.erpart} for ${row.airlfl}${row.flnbfl ?? ""} ${fmtYymmdd(row.datefl)}? Only this error's scope is processed again.`,
+      )
+    )
+      return;
+    messageSet(null);
+    const out = await ActionIssueRun(row.prmkey, ignore);
+    messageSet(
+      out.error
+        ? { ok: false, text: out.error }
+        : { ok: true, text: `${ignore ? "Ignore" : "Retry"} started` },
+    );
+    const s = await ActionPsglstStatus();
+    if (s) jobSet(s);
+  };
+  const onRetry = (row: PsglstErrlog, ignore: boolean) =>
+    canRun ? retryParams(row, ignore) : issueRun(row, ignore);
   // blockt tidak terikat airline/flight: diperbaiki di Master > Block Time
   const canRetry = (row: PsglstErrlog) =>
-    canRun &&
+    handles(row) &&
     !running &&
     row.erpart !== "blockt" &&
     !!row.airlfl &&
@@ -226,7 +245,7 @@ export default function PsglstView({
           .join(" · ") || "-",
     },
     { key: "timeup", title: "Logged", render: (r) => fmtTimeup(r.timeup) },
-    ...(canRun
+    ...(canRun || (divisions?.length ?? 0) > 0
       ? [
           {
             key: "act",
@@ -242,7 +261,7 @@ export default function PsglstView({
                   <button
                     type="button"
                     disabled={!canRetry(r)}
-                    onClick={() => retryParams(r, false)}
+                    onClick={() => onRetry(r, false)}
                     className={`${BTN_SMALL} bg-white text-sky-800 ring-sky-200 hover:bg-sky-50`}
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> Retry
@@ -250,7 +269,7 @@ export default function PsglstView({
                   <button
                     type="button"
                     disabled={!canRetry(r)}
-                    onClick={() => retryParams(r, true)}
+                    onClick={() => onRetry(r, true)}
                     className={`${BTN_SMALL} bg-white text-slate-600 ring-slate-200 hover:bg-slate-50`}
                   >
                     <EyeOff className="h-3.5 w-3.5" /> Ignore
@@ -299,21 +318,25 @@ export default function PsglstView({
               askRun();
             }}
           >
-            <label className="col-span-2 flex flex-col gap-1 sm:col-span-1">
-              <span className={LABEL}>Flight date</span>
-              <DateField
-                value={form.date}
-                max={daysAgoIso(0)}
-                min={daysAgoIso(config.maxdays)}
-                required
-                disabled={!canRun}
-                onChange={(v) => formSet({ ...form, date: v })}
-              />
-            </label>
-            <label className="col-span-2 flex flex-col gap-1 sm:col-span-1">
-              <span className={LABEL}>Airline</span>
+            <DateField
+              formLabel="Flight date"
+              className="col-span-2 sm:col-span-1"
+              value={form.date}
+              max={daysAgoIso(0)}
+              min={daysAgoIso(config.maxdays)}
+              required
+              disabled={!canRun}
+              onChange={(v) => formSet({ ...form, date: v })}
+            />
+            <AssetField
+              kind="select"
+              icon={<Plane />}
+              label="Airline"
+              className="col-span-2 sm:col-span-1"
+              disabled={!canRun || airlines.length <= 1}
+            >
               <select
-                className={FIELD}
+                className={`${FIELD_TEXT} cursor-pointer`}
                 value={form.airlfl}
                 disabled={!canRun || airlines.length <= 1}
                 onChange={(e) => formSet({ ...form, airlfl: e.target.value })}
@@ -327,11 +350,14 @@ export default function PsglstView({
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Departure (optional)</span>
+            </AssetField>
+            <AssetField
+              icon={<PlaneTakeoff />}
+              label="Departure (optional)"
+              disabled={!canRun}
+            >
               <input
-                className={FIELD}
+                className={FIELD_TEXT}
                 value={form.depart}
                 placeholder="All airports"
                 maxLength={3}
@@ -343,11 +369,14 @@ export default function PsglstView({
                   })
                 }
               />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={LABEL}>Flight number (optional)</span>
+            </AssetField>
+            <AssetField
+              kind="number"
+              label="Flight number (optional)"
+              disabled={!canRun}
+            >
               <input
-                className={FIELD}
+                className={FIELD_TEXT}
                 value={form.flnbfl}
                 placeholder="All flights"
                 inputMode="numeric"
@@ -360,7 +389,7 @@ export default function PsglstView({
                   })
                 }
               />
-            </label>
+            </AssetField>
             <label className="col-span-2 flex flex-col gap-1">
               <span className={LABEL}>Sabre sessions</span>
               <div className="flex flex-wrap gap-1.5">
@@ -374,7 +403,7 @@ export default function PsglstView({
                     disabled={!canRun}
                     aria-pressed={form.worker === n}
                     onClick={() => formSet({ ...form, worker: n })}
-                    className={`h-10 min-w-12 cursor-pointer rounded-xl px-3 text-sm font-semibold ring-1 duration-200 ${
+                    className={`h-9 min-w-12 cursor-pointer rounded-lg px-3 text-sm font-semibold ring-1 duration-200 ${
                       form.worker === n
                         ? "bg-sky-800 text-white ring-sky-800"
                         : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"
@@ -501,15 +530,64 @@ export default function PsglstView({
       {/* Error log */}
       <AssetPanel
         title="Pending errors"
-        note={`${errlogTotal} pending for ${fmtYymmdd(isoToYymmdd(date))}. Retry reprocesses only that error's scope.`}
+        note={`${errlogTotal} pending${erpart ? ` · ${ERPART[erpart] ?? erpart}` : ""}${division ? ` · ${DIVISION[division] ?? division}` : ""} · ${allDates ? "all dates" : fmtYymmdd(isoToYymmdd(date))}. Retry reprocesses only that error's scope (last ${config.maxdays} days).`}
         action={
-          <DateField
-            label="Error log date"
-            className="w-44"
-            value={date}
-            max={daysAgoIso(0)}
-            onChange={(v) => v && queryReplace({ d: v })}
-          />
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <AssetFilterSelect
+              label="Problem"
+              highlight
+              value={erpart}
+              onChange={(v) => queryReplace({ ep: v })}
+              options={[
+                ["", "All problems"],
+                ...parts.map((p): [string, string] => [
+                  p._id,
+                  `${ERPART[p._id] ?? p._id} (${p.count})`,
+                ]),
+                ...(erpart && !parts.some((p) => p._id === erpart)
+                  ? ([[erpart, `${ERPART[erpart] ?? erpart} (0)`]] as [
+                      string,
+                      string,
+                    ][])
+                  : []),
+              ]}
+            />
+            {(divisions === null || divisions.length > 1) && (
+              <AssetFilterSelect
+                label="Division"
+                highlight
+                value={division}
+                onChange={(v) => queryReplace({ dv: v })}
+                options={[
+                  ["", "All divisions"],
+                  ...(divisions ?? ["SLSRPT", "MNFEST"]).map(
+                    (d): [string, string] => [d, DIVISION[d] ?? d],
+                  ),
+                ]}
+              />
+            )}
+            <AssetSegment
+              label="Date"
+              showLabel
+              value={allDates ? "all" : "one"}
+              options={[
+                ["one", "One date"],
+                ["all", "All dates"],
+              ]}
+              onChange={(v) =>
+                queryReplace({ d: v === "all" ? "all" : daysAgoIso(1) })
+              }
+            />
+            {!allDates && (
+              <DateField
+                label="Error log date"
+                className="w-40"
+                value={date}
+                max={daysAgoIso(0)}
+                onChange={(v) => v && queryReplace({ d: v })}
+              />
+            )}
+          </div>
         }
       >
         <AssetDataTable

@@ -10,9 +10,10 @@ import {
 } from "../handlers/process";
 import PsglstView from "../ui/psglst/view";
 
-// /private/process/psglst?d=YYYY-MM-DD (tanggal error log yang ditampilkan)
+// /private/process/psglst?d=YYYY-MM-DD|all&ep=<jenis error>&dv=<MNFEST|SLSRPT>
+// (filter Pending errors; dari ringkasan error di halaman Flight)
 export default async function Page(props: {
-  searchParams: Promise<{ d?: string }>;
+  searchParams: Promise<{ d?: string; ep?: string; dv?: string }>;
 }) {
   const [accessToken, query] = await Promise.all([
     getAccessToken(),
@@ -24,16 +25,24 @@ export default async function Page(props: {
     canRun || LibHasPermit(token.permitkey, PermitProcess.psglstView);
   if (!canView) redirect("/private");
 
-  // Tanggal default = kemarin (proses harian H-1)
+  // Tanggal default = kemarin (proses harian H-1); "all" = semua tanggal
+  const allDates = query.d === "all";
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(query.d ?? "")
     ? query.d!
     : yesterdayIso();
   const datefl = Number(iso.slice(2).replaceAll("-", ""));
+  const erpart = /^[a-z]{2,10}$/.test(query.ep ?? "") ? query.ep! : "";
+  const division =
+    query.dv === "MNFEST" || query.dv === "SLSRPT" ? query.dv : "";
 
   const [config, status, errlog, actlog, summary] = await Promise.all([
     GetPsglstConfig(),
     GetPsglstStatus(),
-    GetPsglstErrlog(datefl),
+    GetPsglstErrlog({
+      datefl: allDates ? undefined : datefl,
+      erpart,
+      erdvsn: division,
+    }),
     GetPsglstActlog(),
     GetMnfsmrStatus(),
   ]);
@@ -48,6 +57,11 @@ export default async function Page(props: {
     <PsglstView
       canRun={canRun}
       date={iso}
+      allDates={allDates}
+      erpart={erpart}
+      division={division}
+      parts={errlog.data?.parts ?? []}
+      divisions={errlog.data?.divisions ?? null}
       config={
         config.data ?? { airlines: [], maxsession: 1, maxdays: 4, ready: false }
       }

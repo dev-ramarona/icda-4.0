@@ -112,10 +112,11 @@ export default function FormFormats({
       {/* Key = FMT:<MENU>:<SUB>:<MODULE>:<NAMA>; saat create cukup isi nama */}
       {actionData?.createn ? (
         <div>
-          <div className="p-1 text-sm font-medium">Format name</div>
+          <div className="pb-1 text-xs font-semibold text-slate-600">
+            Format name
+          </div>
           <AssetInput
             className="h-7 w-full"
-            titleHide={true}
             queryKey="format_name"
             stripChars={STRIP_ACCESS_NAME}
             actionInput={toAccessKey}
@@ -127,10 +128,11 @@ export default function FormFormats({
         </div>
       ) : (
         <div>
-          <div className="p-1 text-sm font-medium">Format key</div>
+          <div className="pb-1 text-xs font-semibold text-slate-600">
+            Format key
+          </div>
           <AssetInput
             className="h-7 w-full"
-            titleHide={true}
             queryKey="key"
             stripChars={STRIP_ACCESS_KEY}
             actionInput={toAccessKey}
@@ -143,10 +145,11 @@ export default function FormFormats({
         </div>
       )}
       <div>
-        <div className="p-1 text-sm font-medium">Format title</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Format title
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="title"
           stripChars={STRIP_FREE_TEXT}
           titleInput="e.g Revenue report"
@@ -157,10 +160,11 @@ export default function FormFormats({
         </AssetInput>
       </div>
       <div>
-        <div className="p-1 text-sm font-medium">Description</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">
+          Description
+        </div>
         <AssetInput
           className="h-7 w-full"
-          titleHide={true}
           queryKey="description"
           stripChars={STRIP_FREE_TEXT}
           titleInput="Which data and columns this format shows"
@@ -172,10 +176,11 @@ export default function FormFormats({
       </div>
       <div className="flex gap-3">
         <div className="w-full">
-          <div className="p-1 text-sm font-medium">Menu / Sub</div>
+          <div className="pb-1 text-xs font-semibold text-slate-600">
+            Menu / Sub
+          </div>
           <AssetSelect
             className="h-7 w-full"
-            titleHide={true}
             queryKey="menusub"
             titleInput="Select menu / sub"
             selectVal={menuSubOptions(menus)}
@@ -187,10 +192,11 @@ export default function FormFormats({
           </AssetSelect>
         </div>
         <div className="w-full">
-          <div className="p-1 text-sm font-medium">Module</div>
+          <div className="pb-1 text-xs font-semibold text-slate-600">
+            Module
+          </div>
           <AssetInput
             className="h-7 w-full"
-            titleHide={true}
             queryKey="module"
             stripChars={STRIP_ACCESS_SEGMENT}
             actionInput={toAccessKey}
@@ -205,10 +211,11 @@ export default function FormFormats({
       <div>
         <div className="flex gap-3">
           <div className="w-full">
-            <div className="p-1 text-sm font-medium">Fields</div>
+            <div className="pb-1 text-xs font-semibold text-slate-600">
+              Fields
+            </div>
             <AssetInput
               className="h-7 w-full"
-              titleHide={true}
               queryKey="field"
               titleInput="Field name, press Enter to add"
               typeData="text"
@@ -263,10 +270,9 @@ export default function FormFormats({
         </div>
       </div>
       <div className="">
-        <div className="p-1 text-sm font-medium">Status</div>
+        <div className="pb-1 text-xs font-semibold text-slate-600">Status</div>
         <AssetSelect
           className="h-7 w-full"
-          titleHide={true}
           queryKey="status"
           titleInput="Select status"
           selectVal={["active", "passive", "inactive"]}

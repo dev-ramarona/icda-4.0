@@ -54,27 +54,25 @@ export default function Page() {
         </div>
         <form
           action={formAction}
-          className="flex w-full flex-col items-center justify-center px-9 py-3"
+          className="flex w-full flex-col items-center justify-center gap-3 px-9 py-3"
         >
           <AssetInput
             queryKey="username"
-            titleInput="Username"
+            label="Username"
+            titleInput="Your username"
             typeData="text"
             action={onChange}
           >
-            <div className="text-slate-400/70">
-              <UserSearch />
-            </div>
+            <UserSearch />
           </AssetInput>
           <AssetInput
             queryKey="password"
-            titleInput="Password"
+            label="Password"
+            titleInput="Your password"
             typeData="password"
             action={onChange}
           >
-            <div className="text-slate-400/70">
-              <KeyRound />
-            </div>
+            <KeyRound />
           </AssetInput>
           <div className="w-full py-1 text-red-600 duration-300">
             {response}

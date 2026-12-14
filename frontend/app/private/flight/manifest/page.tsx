@@ -6,7 +6,9 @@ import {
   LibHasPermit,
   PermitCargo,
   PermitFlight,
+  handlesIssues,
 } from "@/lib/permit";
+import ErrorSummary from "../ui/issues/issues";
 import { queryFlightType } from "../models/model";
 import { ManifestQuery } from "../models/manifest";
 import { GetManifestInsight, GetManifestOptions } from "../handlers/manifest";
@@ -140,6 +142,8 @@ export default async function Page(props: {
           }
         />
       </section>
+      {/* Ringkasan pending error proses (penanggung jawab error) */}
+      {handlesIssues(token.permitkey) && <ErrorSummary page="MNFEST" />}
     </main>
   );
 }

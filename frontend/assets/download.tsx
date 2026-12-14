@@ -11,7 +11,7 @@ export function AssetDownload({
   target,
   params = {},
   // Lebar harus tetap: isi AssetButton absolute, jadi padding saja = lebar 0
-  className = "h-8 w-20",
+  className = "h-9 w-20",
   disabled,
 }: {
   target: string;
@@ -31,12 +31,13 @@ export function AssetDownload({
     // Link biasa (bukan router): respons berupa lampiran, halaman tidak berpindah
     const link = document.createElement("a");
     link.href = `/private/download?${search.toString()}`;
+    link.download = ""; // file, bukan pindah halaman
     link.rel = "noopener";
     document.body.appendChild(link);
     link.click();
     link.remove();
     // Tidak ada event "selesai" untuk download browser; cegah klik ganda sebentar
-    setTimeout(() => busySet(false), 4000);
+    setTimeout(() => busySet(false), 1500);
   };
 
   return (

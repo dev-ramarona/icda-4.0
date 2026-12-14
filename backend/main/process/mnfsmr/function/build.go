@@ -406,7 +406,9 @@ func writeLog(ctx context.Context, datefl int32, updtby string, stamp int64) err
 	if err := cur.All(ctx, &sum); err != nil {
 		return err
 	}
-	entry := mdlMnfsmr.MdlMnfsmrLogdte{Datefl: datefl, Updtme: stamp, Updtby: updtby}
+	// Semua jalur yang menulis angka dari Sabre memeriksa angka tidak wajar
+	// sebelum summary dibangun (proses psglst, job mnfsmr), jadi true
+	entry := mdlMnfsmr.MdlMnfsmrLogdte{Datefl: datefl, Updtme: stamp, Updtby: updtby, Olrchk: true}
 	if len(sum) > 0 {
 		entry.Totflt, entry.Srcrow = sum[0].Flights, sum[0].Rows
 	}

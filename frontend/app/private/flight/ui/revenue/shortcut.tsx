@@ -23,7 +23,7 @@ export default function MasterShortcut({
             key={sub}
             href={`/private/master/${sub.toLowerCase()}?upload=1`}
             title={`Open ${label} and upload a CSV`}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold whitespace-nowrap text-slate-700 ring-1 ring-slate-200 duration-200 hover:bg-slate-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold whitespace-nowrap text-slate-700 ring-1 ring-slate-200 duration-200 hover:bg-slate-50"
           >
             <Icon className="h-4 w-4 text-sky-800" aria-hidden="true" />
             {label}

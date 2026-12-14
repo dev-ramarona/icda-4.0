@@ -9,6 +9,8 @@
 package handlerProcess
 
 import (
+	"slices"
+
 	fncApndix "backend/main/process/apndix/function"
 	fncMnfsmr "backend/main/process/mnfsmr/function"
 	mdlMnfsmr "backend/main/process/mnfsmr/model"
@@ -18,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 	"net/http"
 	"strconv"
 	"time"
@@ -90,6 +93,20 @@ func PsglstErrlog(c *gin.Context) {
 	if v := c.Query("erdvsn"); v != "" {
 		filter["erdvsn"] = v
 	}
+	// Penanggung jawab error tanpa permit proses (mis. RUSTAM, MIDAR): hanya
+	// divisi yang ditangani (upload Manifest -> MNFEST, Revenue -> SLSRPT)
+	if divs := errlogDivisions(c); divs != nil {
+		if v, ok := filter["erdvsn"].(string); ok && !slices.Contains(divs, v) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "your role does not handle this division"})
+			return
+		}
+		if _, ok := filter["erdvsn"]; !ok {
+			filter["erdvsn"] = bson.M{"$in": divs}
+		}
+	}
+	if v := c.Query("erpart"); v != "" {
+		filter["erpart"] = v
+	}
 	if v := c.Query("airlfl"); v != "" {
 		filter["airlfl"] = v
 	}
@@ -109,7 +126,47 @@ func PsglstErrlog(c *gin.Context) {
 		return
 	}
 	total, _ := col.CountDocuments(ctx, filter)
-	c.JSON(http.StatusOK, gin.H{"data": rows, "total": total})
+
+	// Jumlah per jenis error dengan filter yang sama tanpa jenis (pilihan filter)
+	partFilter := bson.M{}
+	for k, v := range filter {
+		if k != "erpart" {
+			partFilter[k] = v
+		}
+	}
+	parts := []bson.M{}
+	if pc, err := col.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: partFilter}},
+		{{Key: "$group", Value: bson.M{"_id": "$erpart", "count": bson.M{"$sum": 1}}}},
+		{{Key: "$sort", Value: bson.M{"count": -1}}},
+	}); err == nil {
+		_ = pc.All(ctx, &parts)
+	}
+	c.JSON(http.StatusOK, gin.H{"data": rows, "total": total, "parts": parts, "divisions": errlogDivisions(c)})
+}
+
+// errlogDivisions: divisi error yang boleh dilihat user di halaman Process.
+// nil = semua (SUPER, permit menjalankan proses, atau hanya permit lihat).
+func errlogDivisions(c *gin.Context) []string {
+	claims, ok := handlerPublic.GetClaims(c)
+	if !ok {
+		return []string{}
+	}
+	has := func(k string) bool { return slices.Contains(claims.PermitKey, k) }
+	if has("SUPER") || has("PMT:PROCESS:PSGLST:DATA:CREATE") {
+		return nil
+	}
+	divs := []string{}
+	if has("PMT:FLIGHT:REVENUE:DETAIL:UPLOAD") {
+		divs = append(divs, "SLSRPT")
+	}
+	if has("PMT:FLIGHT:MANIFEST:DETAIL:UPLOAD") {
+		divs = append(divs, "MNFEST")
+	}
+	if len(divs) == 0 {
+		return nil
+	}
+	return divs
 }
 
 // PsglstActlog: riwayat proses per tanggal terbang (psglst_logact)

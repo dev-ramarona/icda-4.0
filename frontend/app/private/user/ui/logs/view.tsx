@@ -108,12 +108,11 @@ export default function LogsView({
             )
           }
         >
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <AssetInput
-              className="h-9 w-40 md:h-8"
-              titleHide={true}
+              className="w-48"
               queryKey="date_start"
-              titleInput="From"
+              prefix="From"
               typeData="date"
               queryVal={querys.date_start}
               action={(e) => replace({ date_start: e.target.value, page: "" })}
@@ -121,10 +120,9 @@ export default function LogsView({
               <CalendarDays className="w-4 text-slate-400" />
             </AssetInput>
             <AssetInput
-              className="h-9 w-40 md:h-8"
-              titleHide={true}
+              className="w-48"
               queryKey="date_end"
-              titleInput="To"
+              prefix="To"
               typeData="date"
               queryVal={querys.date_end}
               action={(e) => replace({ date_end: e.target.value, page: "" })}
@@ -132,10 +130,9 @@ export default function LogsView({
               <CalendarDays className="w-4 text-slate-400" />
             </AssetInput>
             <AssetSelect
-              className="h-9 w-44 md:h-8"
-              titleHide={true}
+              className="w-48"
               queryKey="action"
-              titleInput="Action"
+              prefix="Action"
               selectVal={["ALL", ...LOG_ACTIONS]}
               queryVal={querys.action || "ALL"}
               needQuery={true}
@@ -144,10 +141,9 @@ export default function LogsView({
               <Filter className="w-4 text-slate-400" />
             </AssetSelect>
             <AssetSelect
-              className="h-9 w-36 md:h-8"
-              titleHide={true}
+              className="w-44"
               queryKey="menu"
-              titleInput="Menu"
+              prefix="Menu"
               selectVal={["ALL", "FLIGHT", "MASTER", "USER"]}
               queryVal={querys.menu || "ALL"}
               needQuery={true}

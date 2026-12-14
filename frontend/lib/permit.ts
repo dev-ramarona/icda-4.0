@@ -81,3 +81,19 @@ export const PermitMaster = {
     LibHasPermit(permitkey, PermitMaster.create(sub)) &&
     LibHasPermit(permitkey, PermitMaster.update(sub)),
 };
+
+// Upload perbaikan data Error (Revenue Error / Manifest Error)
+export const PermitFix = {
+  revenue: "PMT:FLIGHT:REVENUE:DETAIL:UPLOAD",
+  manifest: "PMT:FLIGHT:MANIFEST:DETAIL:UPLOAD",
+};
+
+// User yang menangani error data (panel Data issues di Flight)
+export function handlesIssues(permitkey: string[] | undefined) {
+  return LibHasPermit(
+    permitkey,
+    PermitFix.revenue,
+    PermitFix.manifest,
+    PermitProcess.psglstRun,
+  );
+}

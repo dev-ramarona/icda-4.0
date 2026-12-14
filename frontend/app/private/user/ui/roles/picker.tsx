@@ -1,5 +1,6 @@
 "use client";
 
+import { AssetField, FIELD_TEXT } from "@/assets/field";
 // Pemilih permit & format untuk form Role. Key dipecah per bagian supaya
 // bisa dicentang per kotak, per baris, per kolom, atau per grup sekaligus:
 //   PMT:<MENU>:<SUB>:<MODULE>:<AKSI>  -> grup MENU, baris SUB·MODULE, kolom AKSI
@@ -7,7 +8,7 @@
 // Nilai dikirim sebagai input hidden bernama `name` (satu per key), sama
 // seperti select multiple sebelumnya, jadi action server tidak berubah.
 
-import { Check, Minus, Search } from "lucide-react";
+import { Check, Minus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 type Row = { label: string; sub?: string; cells: Map<string, string> };
@@ -135,17 +136,16 @@ export function KeyPicker({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <label className="flex h-7 w-48 items-center gap-1.5 rounded-lg bg-white px-2 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-sky-600">
-            <Search className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+          <AssetField kind="search" className="w-56">
             <input
-              className="w-full min-w-0 bg-transparent text-xs outline-none"
+              className={FIELD_TEXT}
               placeholder={`Search ${title.toLowerCase()}`}
               value={search}
               onChange={(e) => searchSet(e.target.value)}
               // jangan ikut memicu reset pesan form
               onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
             />
-          </label>
+          </AssetField>
           <button
             type="button"
             onClick={() => toggle(visible)}

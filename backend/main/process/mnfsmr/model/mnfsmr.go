@@ -135,4 +135,6 @@ type MdlMnfsmrLogdte struct {
 	Srcrow int64  `json:"srcrow" bson:"srcrow"` // baris psgdtl tanggal itu
 	Updtme int64  `json:"updtme" bson:"updtme"`
 	Updtby string `json:"updtby" bson:"updtby"`
+	// Angka tidak wajar tanggal ini sudah diperiksa (fncApndix.OutlierClean)
+	Olrchk bool `json:"olrchk" bson:"olrchk"`
 }

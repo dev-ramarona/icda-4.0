@@ -48,18 +48,28 @@ export function AssetSegment({
   value,
   options,
   onChange,
+  showLabel = false,
 }: {
   label: string;
+  showLabel?: boolean; // label tampil sebagai awalan (toolbar), bukan hanya aria
   value: string;
   options: [string, string][];
   onChange: (v: string) => void;
 }) {
   return (
     <div
-      className="flex flex-wrap justify-center gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
+      className="flex min-h-9 flex-wrap items-stretch justify-center gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
       role="tablist"
       aria-label={label}
     >
+      {showLabel && (
+        <span
+          className="flex items-center px-2 text-xs font-semibold text-slate-500"
+          aria-hidden="true"
+        >
+          {label}
+        </span>
+      )}
       {options.map(([v, text]) => (
         <button
           key={v}
@@ -67,7 +77,7 @@ export function AssetSegment({
           role="tab"
           aria-selected={v === value}
           onClick={() => v !== value && onChange(v)}
-          className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap duration-200 ${
+          className={`flex cursor-pointer items-center rounded-md px-2.5 text-xs font-semibold whitespace-nowrap duration-200 ${
             v === value
               ? "bg-sky-800 text-white"
               : "text-slate-600 hover:bg-slate-100"

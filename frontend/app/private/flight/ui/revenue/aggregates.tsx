@@ -7,11 +7,18 @@ import { AssetPortal } from "@/assets/portal";
 // Tampilan memakai komponen bersama (AssetDataTable, AssetInput,
 // AssetPagination, AssetStatus) supaya sama dengan halaman lain.
 
-import { ArrowDown, ArrowUp, ChevronRight, Search, X } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Layers,
+  ChevronRight,
+  X,
+} from "lucide-react";
+import { useState } from "react";
 import { AssetDownload } from "@/assets/download";
-import { AssetInput } from "@/assets/input";
-import { AssetLayoutScrolly } from "@/assets/layout";
+import { AssetFilterSelect, TOOLBAR_H } from "@/assets/select";
+import { AssetToolbar } from "@/assets/toolbar";
 import { AssetDataTable } from "@/assets/table";
 import AssetPagination from "@/assets/pagination";
 import { AssetStatus } from "@/assets/status";
@@ -39,6 +46,7 @@ import {
 } from "./lib";
 import { useRevenueNav } from "./nav";
 import { BAR_HIGH, BAR_LOW, AssetSegment } from "@/assets/panel";
+import { AssetGroupPicker } from "@/assets/picker";
 
 const GROUPS: { key: string; label: string; unit: string }[] = [
   { key: "", label: "Flight", unit: "operating flights" },
@@ -50,6 +58,17 @@ const GROUPS: { key: string; label: string; unit: string }[] = [
   { key: "bucket", label: "Time", unit: "time slots" },
   { key: "date", label: "Date", unit: "dates" },
 ];
+// Penjelasan tiap pilihan Group by
+const GROUP_DESC: Record<string, string> = {
+  "": "Each operating flight (joined flights as one)",
+  number: "Each flight number, all its days together",
+  route: "Each route",
+  airline: "Each airline",
+  region: "Each region",
+  aircraft: "Each aircraft type",
+  bucket: "Departure time slot: dawn, morning, afternoon, evening, night",
+  date: "Each day",
+};
 const GROUP_FIELD: Record<string, string> = {
   number: "flight_number_operating",
   route: "route_operating",
@@ -156,37 +175,6 @@ function StatusBadge({ value }: { value: string }) {
 }
 
 // Select bergaya AssetInput (label kecil di atas), tidak terikat URL
-export function FieldSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: [string, string][];
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label className="relative flex h-8 items-center rounded-lg bg-white px-3 ring ring-slate-200">
-      <span className="pointer-events-none absolute -top-4 left-1.5 text-xs font-semibold whitespace-nowrap text-slate-500">
-        {label}
-      </span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="max-w-48 cursor-pointer bg-transparent text-sm font-medium outline-none"
-      >
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 export default function Aggregates({
   data,
   error,
@@ -203,11 +191,6 @@ export default function Aggregates({
   const { go } = useRevenueNav();
   const [full, setFull] = useState(false);
   const [panel, setAssetPanel] = useState<AggRow | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onSearch = (v: string) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => go({ q: v.trim(), pg: null }), 400);
-  };
 
   const group = query.gb ?? "";
   const view = group === "" && query.vw === "mk" ? "mk" : "";
@@ -226,123 +209,122 @@ export default function Aggregates({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Toolbar (gaya sama dengan panel pencarian halaman lain) */}
-      <AssetLayoutScrolly className="h-fit p-1">
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-6 px-1 pt-6 pb-1">
-          <AssetSegment
-            label="Table range"
-            value={span}
-            options={[
-              ["day", "Day"],
-              ["week", "Week"],
-              ["month", "Month"],
-            ]}
-            onChange={(v) => go({ sp: v === "day" ? null : v, pg: null })}
-          />
-          <FieldSelect
-            label="Group by"
-            value={group}
-            options={GROUPS.map((g) => [g.key, g.label])}
-            onChange={(v) => go({ gb: v, pg: null, so: null, dr: null })}
-          />
-          <div className="flex items-center gap-1">
-            <AssetInput
-              className="h-8 w-64"
-              queryKey="q"
-              titleInput="Search JT-706 or SUB-UPG"
-              queryVal={query.q ?? ""}
-              action={(e) => onSearch(e.target.value)}
-            >
-              <Search className="w-4 text-slate-400" />
-            </AssetInput>
-            {query.q && (
-              <button
-                type="button"
-                onClick={() => go({ q: null, pg: null })}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-500 ring ring-slate-200 hover:bg-slate-50"
-                aria-label="Clear search"
-                title="Clear search"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-          {routes.length > 0 && (
-            <span className="flex h-8 items-center gap-1 rounded-lg bg-white px-3 text-xs font-semibold text-sky-800 ring ring-sky-300">
-              Route {routes.join(" and ")}
-              <button
-                type="button"
-                onClick={() => go({ rt: null, pg: null })}
-                className="cursor-pointer"
-                aria-label="Clear route filter"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </span>
-          )}
-          {group === "" && (
-            <AssetSegment
-              label="Join flights"
-              value={view}
-              options={[
-                ["", "Joined"],
-                ["mk", "By marketing flight"],
-              ]}
-              onChange={(v) => go({ vw: v || null })}
-            />
-          )}
-          <AssetSegment
-            label="Status"
-            value={status}
-            options={[
-              ["", "All"],
-              ["flown", "Flown"],
-              ["cancel", "Cancelled"],
-            ]}
-            onChange={(v) => go({ st: v, pg: null })}
-          />
-          <AssetSegment
-            label="Columns"
-            value={full ? "full" : "compact"}
-            options={[
-              ["compact", "Compact"],
-              ["full", "Full"],
-            ]}
-            onChange={(v) => setFull(v === "full")}
-          />
-          {data && (
-            <div className="flex items-center gap-1">
-              <FieldSelect
-                label="Sort by"
-                value={data.sort}
-                options={sortOptions}
-                onChange={(v) => go({ so: v, pg: null })}
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  go({ dr: data.dir === "asc" ? "desc" : "asc", pg: null })
-                }
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-600 ring ring-slate-200 hover:bg-slate-50"
-                aria-label={
-                  data.dir === "asc"
-                    ? "Sorted ascending, switch to descending"
-                    : "Sorted descending, switch to ascending"
-                }
-              >
-                {data.dir === "asc" ? (
-                  <ArrowUp className="h-4 w-4" />
-                ) : (
-                  <ArrowDown className="h-4 w-4" />
-                )}
-              </button>
-            </div>
-          )}
-          {canDownload && data && (
+      {/* Toolbar bersama: cari, pilihan tampilan, sort, CSV di kanan */}
+      <AssetToolbar
+        search={{
+          value: query.q ?? "",
+          placeholder: "Search JT-706 or SUB-UPG",
+          onSearch: (v) => go({ q: v, pg: null }),
+        }}
+        chips={
+          routes.length > 0
+            ? [
+                {
+                  key: "route",
+                  label: `Route ${routes.join(" and ")}`,
+                  onRemove: () => go({ rt: null, pg: null }),
+                },
+              ]
+            : undefined
+        }
+        actions={
+          canDownload &&
+          data && (
             <AssetDownload target="flight-revenue" params={downloadParams} />
-          )}
-        </div>
-      </AssetLayoutScrolly>
+          )
+        }
+      >
+        <AssetSegment
+          label="Range"
+          showLabel
+          value={span}
+          options={[
+            ["day", "Day"],
+            ["week", "Week"],
+            ["month", "Month"],
+          ]}
+          onChange={(v) => go({ sp: v === "day" ? null : v, pg: null })}
+        />
+        <AssetGroupPicker
+          label="Group by"
+          icon={<Layers />}
+          value={group}
+          groups={[
+            {
+              label: "One row per",
+              items: GROUPS.map((g) => ({
+                key: g.key,
+                label: g.label,
+                desc: GROUP_DESC[g.key],
+              })),
+            },
+          ]}
+          onChange={(v) => go({ gb: v, pg: null, so: null, dr: null })}
+        />
+        {group === "" && (
+          <AssetSegment
+            label="Join flights"
+            showLabel
+            value={view}
+            options={[
+              ["", "Joined"],
+              ["mk", "By marketing flight"],
+            ]}
+            onChange={(v) => go({ vw: v || null })}
+          />
+        )}
+        <AssetSegment
+          label="Status"
+          showLabel
+          value={status}
+          options={[
+            ["", "All"],
+            ["flown", "Flown"],
+            ["cancel", "Cancelled"],
+          ]}
+          onChange={(v) => go({ st: v, pg: null })}
+        />
+        {data && (
+          <div className="flex items-center gap-1">
+            <AssetFilterSelect
+              label="Sort by"
+              icon={<ArrowUpDown />}
+              value={data.sort}
+              options={sortOptions}
+              onChange={(v) => go({ so: v, pg: null })}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                go({ dr: data.dir === "asc" ? "desc" : "asc", pg: null })
+              }
+              className={`flex ${TOOLBAR_H} w-9 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50`}
+              aria-label={
+                data.dir === "asc"
+                  ? "Sorted ascending, switch to descending"
+                  : "Sorted descending, switch to ascending"
+              }
+              title={data.dir === "asc" ? "Ascending" : "Descending"}
+            >
+              {data.dir === "asc" ? (
+                <ArrowUp className="h-4 w-4" />
+              ) : (
+                <ArrowDown className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        )}
+        <AssetSegment
+          label="Columns"
+          showLabel
+          value={full ? "full" : "compact"}
+          options={[
+            ["compact", "Compact"],
+            ["full", "Full"],
+          ]}
+          onChange={(v) => setFull(v === "full")}
+        />
+      </AssetToolbar>
 
       {error && <ErrorBox message={error} />}
       {data && (

@@ -21,7 +21,7 @@ export default function AssetSegmented({
   const [queryReplace, waiting] = HandleQueryReplace();
   return (
     <div
-      className={`flex flex-wrap justify-center gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-slate-200 ${waiting ? "opacity-60" : ""}`}
+      className={`flex min-h-9 flex-wrap items-stretch justify-center gap-0.5 rounded-lg bg-white p-0.5 ring-1 ring-slate-200 ${waiting ? "opacity-60" : ""}`}
       role="tablist"
       aria-label={ariaLabel}
     >
@@ -35,7 +35,7 @@ export default function AssetSegmented({
             opt.value !== value &&
             queryReplace({ ...resetQuery, [queryKey]: opt.value })
           }
-          className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap duration-200 ${
+          className={`flex cursor-pointer items-center rounded-md px-2.5 text-xs font-semibold whitespace-nowrap duration-200 ${
             opt.value === value
               ? "bg-sky-800 text-white"
               : "text-slate-600 hover:bg-slate-100"

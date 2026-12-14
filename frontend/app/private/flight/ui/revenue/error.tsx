@@ -16,7 +16,7 @@ export function ErrorBox({ message }: { message: string }) {
     >
       <span className="text-sm font-semibold text-[#d03b3b]">{message}</span>
       <AssetButton
-        className="h-8 w-24"
+        className="h-9 w-24"
         color="dark"
         active="pasive"
         type="button"

@@ -2,19 +2,17 @@
 
 // Komponen & format bersama halaman Process (psglst, summary manifest)
 
-import { CalendarDays } from "lucide-react";
 import { openDatePicker } from "@/assets/date";
 import { fmtYymmdd } from "@/lib/kpi";
+import { AssetField, FIELD_TEXT } from "@/assets/field";
 
-export const FIELD =
-  "h-11 w-full rounded-xl bg-white px-3 text-slate-700 ring-1 ring-slate-200 outline-none focus:ring-2 focus:ring-sky-500 disabled:bg-slate-50 disabled:text-slate-400";
 export const LABEL = "text-xs font-semibold text-slate-500";
 export const BTN =
-  "inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 font-semibold duration-200 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold duration-200 disabled:cursor-not-allowed disabled:opacity-40";
 export const BTN_DARK = `${BTN} bg-linear-60 from-sky-800 to-gray-800 text-white hover:-translate-y-0.5 hover:shadow-md disabled:hover:translate-y-0 disabled:hover:shadow-none`;
 export const BTN_LIGHT = `${BTN} bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50`;
 export const BTN_SMALL =
-  "inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ring-1 duration-200 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ring-1 duration-200 disabled:cursor-not-allowed disabled:opacity-40";
 
 // YYMMDDhhmm -> "07 Dec 2026 12:24"
 export function fmtTimeup(v: number) {
@@ -61,9 +59,8 @@ export function Fact({ k, v, warn }: { k: string; v: string; warn?: boolean }) {
   );
 }
 
-// Input tanggal. Ikon kalender bawaan browser disembunyikan di globals.css,
-// jadi picker dibuka lewat showPicker() saat input / ikon diklik (sama
-// seperti AssetInput).
+// Input tanggal: kotak standar (assets/field.tsx), ikon kalender di kiri.
+// Klik di mana saja membuka kalender (openDatePicker).
 export function DateField({
   value,
   onChange,
@@ -73,22 +70,30 @@ export function DateField({
   required,
   disabled,
   className = "",
+  formLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   min?: string;
   max?: string;
-  label?: string;
+  label?: string; // aria-label (tanpa label terlihat)
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  compact?: boolean; // tidak dipakai lagi: semua kolom satu ukuran
+  formLabel?: string; // label di atas kotak (form)
 }) {
   return (
-    <div className={`relative ${className}`}>
+    <AssetField
+      kind="date"
+      label={formLabel}
+      disabled={disabled}
+      className={className}
+    >
       <input
         type="date"
-        aria-label={label}
-        className={`${FIELD} cursor-pointer pr-10`}
+        aria-label={formLabel ? undefined : label}
+        className={`${FIELD_TEXT} cursor-pointer`}
         value={value}
         min={min}
         max={max}
@@ -97,10 +102,6 @@ export function DateField({
         onClick={(e) => openDatePicker(e.currentTarget)}
         onChange={(e) => onChange(e.target.value)}
       />
-      <CalendarDays
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400"
-      />
-    </div>
+    </AssetField>
   );
 }

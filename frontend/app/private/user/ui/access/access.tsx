@@ -1,5 +1,6 @@
 "use client";
 
+import { FIELD_BOX, FIELD_TEXT, FieldIcon } from "@/assets/field";
 // "Your access": apa yang boleh dilakukan & dilihat user yang login.
 //   - Kepala: nama, role, dan ringkasan (jumlah permit/format, cakupan data)
 //   - 3 panel sama tinggi (scroll di dalam): Permits dikelompokkan per
@@ -15,7 +16,6 @@ import {
   Filter,
   KeyRound,
   LucideIcon,
-  Search,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -230,14 +230,14 @@ function AccessPanel<T>({
           </div>
         )}
         {items.length > 0 && (
-          <label className="flex h-8 items-center gap-1.5 rounded-lg bg-white px-2 ring-1 ring-slate-200">
-            <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <label className={FIELD_BOX}>
+            <FieldIcon kind="search" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={`Search ${title.toLowerCase()}...`}
               aria-label={`Search ${title.toLowerCase()}`}
-              className="w-full bg-transparent text-sm outline-none"
+              className={FIELD_TEXT}
             />
             {q && (
               <button

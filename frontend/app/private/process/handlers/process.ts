@@ -18,9 +18,21 @@ export async function GetPsglstStatus() {
   return apiGet<PsglstJob>("/icda/v1/process/psglst/status");
 }
 
-export async function GetPsglstErrlog(datefl?: number) {
-  return apiGet<Paged<PsglstErrlog>>("/icda/v1/process/psglst/errlog", {
-    datefl: datefl || undefined,
+// Pending error: datefl kosong = semua tanggal; erpart = jenis; erdvsn = divisi
+export async function GetPsglstErrlog(q: {
+  datefl?: number;
+  erpart?: string;
+  erdvsn?: string;
+}) {
+  return apiGet<
+    Paged<PsglstErrlog> & {
+      parts?: { _id: string; count: number }[];
+      divisions?: string[] | null; // null = semua divisi
+    }
+  >("/icda/v1/process/psglst/errlog", {
+    datefl: q.datefl || undefined,
+    erpart: q.erpart || undefined,
+    erdvsn: q.erdvsn || undefined,
   });
 }
 

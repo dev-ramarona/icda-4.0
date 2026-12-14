@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import AssetHeader from "@/assets/header";
-import { AssetLinkSegment } from "@/assets/segmented";
 import AssetLayoutGrid from "@/assets/layout";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
 import {
@@ -8,7 +7,9 @@ import {
   PermitCargo,
   PermitFlight,
   PermitMaster,
+  handlesIssues,
 } from "@/lib/permit";
+import ErrorSummary from "./ui/issues/issues";
 import MasterShortcut from "./ui/revenue/shortcut";
 import { queryFlightType } from "./models/model";
 import { RevenueQuery } from "./models/revenue";
@@ -99,25 +100,10 @@ export default async function Page(props: {
     canAggregates && date ? GetRevenueAggregates(query, date) : null,
   ]);
   const list = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
-  const modules = [
-    canInsight && date && ["insight", "Insight"],
-    canAggregates && date && ["aggregates", "Aggregates"],
-    canDetail && ["detail", "Detail"],
-  ].filter(Boolean) as [string, string][];
 
   return (
     <main className="min-h-fit pb-10">
       {header}
-      {modules.length > 1 && (
-        <AssetLinkSegment
-          ariaLabel="Sections"
-          items={modules.map(([id, label]) => ({
-            key: id,
-            label,
-            href: `#${id}`,
-          }))}
-        />
-      )}
 
       {options?.error && (
         <div className="p-3">
@@ -194,6 +180,8 @@ export default async function Page(props: {
           />
         </section>
       )}
+      {/* Ringkasan pending error proses (penanggung jawab error) */}
+      {handlesIssues(token.permitkey) && <ErrorSummary page="SLSRPT" />}
     </main>
   );
 }

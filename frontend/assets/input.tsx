@@ -1,19 +1,36 @@
 "use client";
 
-// import { HandleQueryReplace } from "@/lib/query";
-import { ChangeEvent, useEffect, useId, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 import AssetButton from "./button";
-import { CheckCheck, ChevronDownCircleIcon, ListX } from "lucide-react";
+import { CheckCheck, ChevronDown, ListX } from "lucide-react";
+import { openDatePicker } from "./date";
+import {
+  AssetField,
+  FIELD_BOX,
+  FIELD_BOX_OFF,
+  FIELD_LABEL,
+  FIELD_PREFIX,
+  FIELD_TEXT,
+  FieldIcon,
+} from "./field";
 import { LibFormatNumberToDate } from "@/lib/format";
 import { HandleQueryReplace } from "@/lib/query";
 
+// Lebar / posisi dari pemakai; tinggi selalu FIELD_H (kelas h-* dibuang)
+const widthOnly = (c?: string) =>
+  (c ?? "w-full").replace(/(^|\s)(md:)?h-\d+(\.\d+)?(?=\s|$)/g, " ").trim();
+
+// Kolom isian standar (lihat assets/field.tsx): ikon kiri selalu ada
+// (children, atau ikon bawaan per typeData), titleInput = placeholder,
+// label = judul di atas (form), prefix = awalan di dalam (toolbar).
 export function AssetInput({
   className,
   queryKey,
   queryVal,
   rangeDate,
   titleInput,
-  titleHide,
+  label,
+  prefix,
   children,
   needQuery,
   typeData,
@@ -27,9 +44,11 @@ export function AssetInput({
   queryKey: string;
   queryVal?: string;
   rangeDate?: number[];
-  titleInput?: string;
-  titleHide?: boolean;
-  children?: React.ReactNode;
+  titleInput?: string; // placeholder
+  titleHide?: boolean; // tidak dipakai lagi (tidak ada label melayang)
+  label?: React.ReactNode;
+  prefix?: React.ReactNode;
+  children?: React.ReactNode; // ikon
   needQuery?: boolean;
   typeData?: "password" | "text" | "number" | "email" | "hidden" | "date";
   readOnly?: boolean;
@@ -40,20 +59,11 @@ export function AssetInput({
   stripChars?: RegExp;
 }) {
   const [tmpval, tmpvalSet] = useState(queryVal ? queryVal : "");
-  const usedid = useId();
-  const refDate = useRef<HTMLInputElement>(null);
-  // showPicker hanya untuk input date yang bisa diedit (readOnly akan throw error)
-  const pickerDate = () => {
-    if (typeData !== "date" || readOnly) return;
-    try {
-      refDate.current?.showPicker();
-    } catch {}
-  };
-  const [queryReplace, _] = HandleQueryReplace();
+  const [queryReplace] = HandleQueryReplace();
   const funcReplace = function (
     e: ChangeEvent<HTMLInputElement, HTMLInputElement>,
   ) {
-    action && action(e);
+    if (action) action(e);
     const key = e.target.name;
     const val = e.target.value;
 
@@ -85,57 +95,49 @@ export function AssetInput({
       actionEnter(event);
     }
   };
+  const isDate = typeData === "date";
+  const input = (
+    <input
+      className={`${FIELD_TEXT} ${isDate && !readOnly ? "cursor-pointer" : ""}`}
+      type={typeData}
+      name={queryKey}
+      value={tmpval}
+      placeholder={titleInput}
+      aria-label={typeof label === "string" ? undefined : titleInput}
+      onChange={(e) => funcReplace(e)}
+      onKeyDown={funcActionEnter}
+      onClick={(e) => isDate && openDatePicker(e.currentTarget)}
+      readOnly={readOnly}
+      min={rangeDate && isDate ? LibFormatNumberToDate(rangeDate[0]) : ""}
+      max={
+        rangeDate && isDate
+          ? LibFormatNumberToDate(rangeDate[rangeDate.length - 1])
+          : ""
+      }
+    />
+  );
+  if (typeData === "hidden") return input;
   return (
-    <div
-      className={`relative ${className ? className : "h-13 w-full px-1.5 py-3 md:h-15"}`}
+    <AssetField
+      kind={
+        typeData === "date"
+          ? "date"
+          : typeData === "number"
+            ? "number"
+            : typeData === "password"
+              ? "password"
+              : typeData === "email"
+                ? "email"
+                : "text"
+      }
+      icon={children}
+      label={label}
+      prefix={prefix}
+      disabled={readOnly}
+      className={widthOnly(className)}
     >
-      <label
-        className={`relative flex h-full w-full items-center justify-start rounded-lg px-3 ${
-          readOnly
-            ? "text-slate-400 ring ring-slate-400 select-none"
-            : "bg-white ring ring-slate-200"
-        }`}
-        htmlFor={usedid}
-        onClick={pickerDate}
-      >
-        <div className="pointer-events-none">{children}</div>
-        <div className="relative flex h-full w-full items-center justify-center">
-          <input
-            className={`w-full font-medium ${
-              tmpval.length == 0 &&
-              "flex text-white caret-black [&::-webkit-datetime-edit-day-field]:bg-transparent [&::-webkit-datetime-edit-month-field]:bg-transparent [&::-webkit-datetime-edit-year-field]:bg-transparent"
-            } ${typeData == "date" ? "cursor-pointer" : "cursor-text"}`}
-            id={usedid}
-            type={typeData}
-            name={queryKey}
-            value={tmpval}
-            onChange={(e) => funcReplace(e)}
-            onKeyDown={funcActionEnter}
-            readOnly={readOnly}
-            min={
-              rangeDate && typeData == "date"
-                ? LibFormatNumberToDate(rangeDate[0])
-                : ""
-            }
-            max={
-              rangeDate && typeData == "date"
-                ? LibFormatNumberToDate(rangeDate[rangeDate.length - 1])
-                : ""
-            }
-            ref={refDate}
-          />
-          <div
-            className={`pointer-events-none absolute left-0 flex h-full w-full items-center overflow-hidden px-1.5 text-[0.6rem] font-semibold whitespace-nowrap md:text-xs ${
-              tmpval.length > 0
-                ? `-translate-y-3/4 text-slate-500 ${titleHide && "opacity-0"}`
-                : "text-slate-500/70"
-            } duration-300 ease-in-out`}
-          >
-            {titleInput ? titleInput : ""}
-          </div>
-        </div>
-      </label>
-    </div>
+      {input}
+    </AssetField>
   );
 }
 
@@ -146,11 +148,12 @@ export function AssetSelect({
   selectVal,
   multiple,
   titleInput,
-  titleHide,
   children,
   readOnly,
   needQuery,
   resetQuery,
+  label,
+  prefix,
 }: {
   className?: string;
   queryKey: string;
@@ -164,6 +167,8 @@ export function AssetSelect({
   needQuery?: boolean;
   // Query lain yang ikut di-reset saat nilai berubah (mis. page saat limit diganti)
   resetQuery?: Record<string, string | null>;
+  label?: React.ReactNode; // form: di atas kotak
+  prefix?: React.ReactNode; // toolbar: awalan di dalam kotak
 }) {
   const [index, indexSet] = useState<"z-0" | "z-10" | "z-20">("z-0");
   const [search, searchSet] = useState("");
@@ -228,7 +233,7 @@ export function AssetSelect({
   }
 
   // Handle array
-  const [queryReplace, _] = HandleQueryReplace();
+  const [queryReplace] = HandleQueryReplace();
   const select = (value: string | string[], remove?: boolean) => {
     searchSet("");
     if (multiple) {
@@ -266,17 +271,14 @@ export function AssetSelect({
       ? selectVal
       : selectVal.filter((item) => item.toUpperCase().includes(search));
 
+  const shown =
+    search ||
+    (tmpval.length > 1 ? `${tmpval.length} selected` : tmpval.join(""));
   return (
-    <div
-      className={`relative ${className ? className : "h-13 w-full px-1.5 py-3 md:h-15"} ${index}`}
-      ref={divRef}
-    >
+    <div className={`relative ${widthOnly(className)} ${index}`} ref={divRef}>
+      {label && <span className={`${FIELD_LABEL} mb-1 block`}>{label}</span>}
       <div
-        className={`relative z-10 flex h-full w-full cursor-pointer items-center justify-start rounded-lg px-3 ${
-          readOnly
-            ? "text-slate-400 ring ring-slate-400 select-none"
-            : "bg-white ring ring-slate-200"
-        }`}
+        className={`relative z-10 ${FIELD_BOX} cursor-pointer ${readOnly ? FIELD_BOX_OFF : ""} ${index === "z-20" ? "ring-2 ring-sky-600" : ""}`}
         onClick={xclick}
       >
         <input
@@ -286,63 +288,54 @@ export function AssetSelect({
           value={search}
           onChange={change}
           onFocus={xfocus}
+          aria-label={titleInput}
         />
         {tmpval.map((val, idx) => (
           <input name={queryKey} type="hidden" value={val} key={idx} />
         ))}
-        {children ?? <ChevronDownCircleIcon className="w-4 text-slate-400" />}
-        <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
-          <input className="w-full" hidden />
-          <div
-            className={`pointer-events-none absolute left-0 flex h-full items-center px-1.5 font-semibold whitespace-nowrap duration-300 ${
-              tmpval.length > 0 || search
-                ? `-translate-y-3/4 text-slate-500 ${titleHide && "opacity-0"}`
-                : "text-slate-500/70"
-            }`}
+        <FieldIcon kind="select" icon={children} />
+        {prefix && <span className={FIELD_PREFIX}>{prefix}</span>}
+        <span
+          className={`min-w-0 flex-1 truncate text-sm ${shown ? "font-medium text-slate-800" : "text-slate-400"}`}
+        >
+          {shown || titleInput}
+        </span>
+        {multiple ? (
+          <span
+            className="-mr-2.5 flex h-full shrink-0 gap-0.5 py-0.5 pr-0.5"
+            onClick={(e) => e.stopPropagation()}
           >
-            {titleInput ?? "here"}
-          </div>
-          <div className="flex w-full items-center justify-start">
-            <div
-              className={`absolute w-full px-2 font-medium ${search ? "opacity-100" : "translate-x-5 opacity-0"} duration-300`}
+            <AssetButton
+              className="aspect-square h-full"
+              active="inactive"
+              color="dark"
+              type="button"
+              action={() => select(tmpselect)}
             >
-              {search}
-            </div>
-            <div
-              className={`absolute w-full px-2 font-medium ${search ? "translate-x-5 opacity-0" : "opacity-100"} duration-300`}
+              <CheckCheck className="h-4 w-4" />
+            </AssetButton>
+            <AssetButton
+              className="aspect-square h-full"
+              active="inactive"
+              color="dark"
+              type="button"
+              action={() => select(tmpselect, true)}
             >
-              {tmpval.length > 1 ? tmpval.length + " Selected" : tmpval}
-            </div>
-          </div>
-        </div>
+              <ListX className="h-4 w-4" />
+            </AssetButton>
+          </span>
+        ) : (
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-500 duration-200 ${index === "z-20" ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        )}
       </div>
-      {multiple && (
-        <div className="absolute top-0 right-0 flex h-full p-0.5">
-          <AssetButton
-            className="md aspect-square h-full"
-            active="inactive"
-            color="dark"
-            type="button"
-            action={() => select(tmpselect)}
-          >
-            <CheckCheck />
-          </AssetButton>
-          <AssetButton
-            className="md aspect-square h-full"
-            active="inactive"
-            color="dark"
-            type="button"
-            action={() => select(tmpselect, true)}
-          >
-            <ListX />
-          </AssetButton>
-        </div>
-      )}
       <div
-        className={`absolute inset-0 z-0 translate-y-full select-none ${index != "z-20" ? "h-0" : "h-full"} duration-300`}
+        className={`absolute inset-x-0 bottom-0 z-0 translate-y-full select-none ${index != "z-20" ? "h-0" : "h-48"} duration-300`}
       >
         <div
-          className={`mt-1 w-full overflow-y-scroll rounded-lg bg-slate-100 shadow-xl ring ring-slate-200 ${
+          className={`mt-1 w-full overflow-y-auto rounded-xl bg-white p-1 shadow-lg ring-1 ring-slate-200 ${
             index == "z-20" ? "z-20 h-48 opacity-100" : "h-0 opacity-0"
           } duration-300`}
         >

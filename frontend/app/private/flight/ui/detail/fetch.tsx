@@ -22,6 +22,8 @@ export default async function FetchDetail({
   const res = await ListDetails(querys, options);
   return (
     <Detail
+      // fix=1 (tombol Fix errors): komponen dibuat ulang supaya panel upload terbuka
+      key={querys.fix === "1" ? `fix-${res.format.key}` : "view"}
       querys={querys}
       formats={options.formats}
       format={res.format}

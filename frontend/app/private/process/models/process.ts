@@ -73,6 +73,7 @@ export type MnfsmrJob = {
   dayfin: number;
   totflt: number;
   totrow: number;
+  outlrs?: number; // angka revenue tidak wajar yang di-0-kan + ditandai Revenue Error
   startd: string;
   finshd: string;
   result: "" | "Done" | "Error";

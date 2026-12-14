@@ -29,6 +29,7 @@ export type queryFlightType = {
   route_detail: string;
   search_detail: string;
   page_detail: number;
+  fix?: string; // "1" = dibuka dari tombol Fix errors: panel upload langsung terbuka
   search: string;
   page: number;
   limit: number;
@@ -71,6 +72,33 @@ export type detailFormatType = {
   key: string;
   title: string;
   sub: string; // REVENUE / MANIFEST
+  description?: string;
+  can_upload?: boolean; // format Error yang boleh diperbaiki lewat upload
+};
+
+// Hasil upload perbaikan format Error (preview / simpan)
+export type detailFixUploadType = {
+  format: string; // SLSERR / MNFERR
+  rows: number;
+  changed: number;
+  cleared: number;
+  same: number;
+  recheck: number;
+  rejected: number;
+  errors: { line: number; key: string; reason: string }[];
+  // Nilai tidak wajar: tidak ditolak, tapi harus dikonfirmasi sebelum simpan
+  warnings: { line: number; key: string; reason: string }[];
+  changes: {
+    line: number;
+    key: string;
+    field: string;
+    old: string;
+    new: string;
+    recheck?: boolean;
+  }[];
+  columns: string[]; // kolom yang ikut diperbaiki
+  ignored: string[]; // kolom di file yang diabaikan (hanya referensi)
+  saved: boolean;
 };
 export type detailFormatsType = {
   formats: detailFormatType[];

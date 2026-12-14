@@ -1,12 +1,16 @@
 "use client";
 
-// Toolbar tabel bersama: kotak cari (langsung bereaksi, 400 ms setelah
-// berhenti mengetik), kontrol tambahan, chip filter aktif (×), dan aksi
-// (Create, Download) di kanan. Dipakai Users dan Master.
+// Toolbar tabel bersama, rata tengah. Baris 1: kotak cari saja (400 ms
+// setelah berhenti mengetik), supaya tombol di dekatnya tidak terbaca
+// sebagai "submit". Baris 2: filter & tampilan (children), lalu garis
+// pemisah dan aksi (Create, Upload, CSV). Baris 3: chip filter aktif (×).
+// Dipakai Users, Master, Activity log, Aggregates Revenue & Cargo.
 
-import { Plus, Search, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { ReactNode, useRef, useState } from "react";
 import { AssetLayoutScrolly } from "./layout";
+import { TOOLBAR_H } from "./select";
+import { FIELD_BOX, FIELD_TEXT, FieldIcon } from "./field";
 
 const DEBOUNCE = 400;
 
@@ -29,15 +33,31 @@ export function AssetToolbar({
   return (
     <AssetLayoutScrolly className="h-fit p-1">
       <div className="flex flex-col gap-2 p-1">
-        <div className="flex flex-wrap items-center gap-2">
-          {search && <SearchBox {...search} />}
-          {children}
-          {actions && (
-            <div className="ml-auto flex items-center gap-2">{actions}</div>
-          )}
-        </div>
+        {search && (
+          <div className="flex justify-center">
+            <AssetSearchBox {...search} className="w-full max-w-xl" />
+          </div>
+        )}
+        {(children || actions) && (
+          <div
+            className={`flex flex-wrap items-center justify-center gap-2 ${search ? "border-t border-slate-200/70 pt-2" : ""}`}
+          >
+            {children}
+            {children && actions && (
+              <span
+                className="mx-1 hidden h-6 w-px bg-slate-300 sm:block"
+                aria-hidden="true"
+              />
+            )}
+            {actions && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {actions}
+              </div>
+            )}
+          </div>
+        )}
         {chips && chips.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {chips.map((c) => (
               <span
                 key={c.key}
@@ -61,16 +81,20 @@ export function AssetToolbar({
   );
 }
 
-function SearchBox({
+// Kotak cari toolbar: bereaksi 400 ms setelah berhenti mengetik, Enter =
+// langsung, tombol × untuk mengosongkan. Dipakai juga di luar AssetToolbar.
+export function AssetSearchBox({
   value,
   placeholder,
   onSearch,
   upper,
+  className = "min-w-56 flex-1",
 }: {
   value: string;
   placeholder: string;
   onSearch: (v: string) => void;
   upper?: boolean;
+  className?: string;
 }) {
   const [text, setText] = useState(value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -87,8 +111,8 @@ function SearchBox({
     timer.current = setTimeout(() => onSearch(next.trim()), DEBOUNCE);
   };
   return (
-    <label className="flex h-9 min-w-56 flex-1 items-center gap-2 rounded-lg bg-white px-3 ring ring-slate-200 md:h-8">
-      <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+    <label className={`${FIELD_BOX} ${className}`}>
+      <FieldIcon kind="search" />
       <input
         value={text}
         onChange={(e) => change(e.target.value)}
@@ -100,7 +124,7 @@ function SearchBox({
         }}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full min-w-0 bg-transparent text-sm outline-none"
+        className={FIELD_TEXT}
       />
       {text && (
         <button
@@ -132,7 +156,7 @@ export function AssetCreateButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg bg-sky-800 px-3 text-xs font-semibold whitespace-nowrap text-white duration-200 hover:bg-sky-700 md:h-8"
+      className={`inline-flex ${TOOLBAR_H} cursor-pointer items-center gap-1 rounded-lg bg-sky-800 px-3 text-xs font-semibold whitespace-nowrap text-white duration-200 hover:bg-sky-700`}
     >
       <Plus className="h-4 w-4" aria-hidden="true" />
       {label}

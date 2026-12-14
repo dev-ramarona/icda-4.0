@@ -31,36 +31,33 @@ export default function FormPassword({ mustchange }: { mustchange: boolean }) {
           ? "Your account requires a new password before you can continue."
           : "Use at least 8 characters, different from your current password."}
       </div>
-      <form action={formAction} className="flex flex-col gap-1">
+      <form action={formAction} className="flex flex-col gap-3">
         <AssetInput
           queryKey="password_old"
-          titleInput="Current password"
+          label="Current password"
+            titleInput="Current password"
           typeData="password"
           action={onChange}
         >
-          <div className="text-slate-400/70">
-            <KeyRound />
-          </div>
+          <KeyRound />
         </AssetInput>
         <AssetInput
           queryKey="password_new"
-          titleInput="New password"
+          label="New password"
+            titleInput="At least 8 characters"
           typeData="password"
           action={onChange}
         >
-          <div className="text-slate-400/70">
-            <LockKeyhole />
-          </div>
+          <LockKeyhole />
         </AssetInput>
         <AssetInput
           queryKey="password_confirm"
-          titleInput="Confirm new password"
+          label="Confirm new password"
+            titleInput="Type the new password again"
           typeData="password"
           action={onChange}
         >
-          <div className="text-slate-400/70">
-            <LockKeyhole />
-          </div>
+          <LockKeyhole />
         </AssetInput>
         <div className="min-h-6 py-1 text-sm text-red-600">{response}</div>
         <AssetButton

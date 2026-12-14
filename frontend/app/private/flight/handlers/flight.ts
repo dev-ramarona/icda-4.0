@@ -66,5 +66,7 @@ export async function ListDetails(
   );
   if (!res.ok)
     return { ...nullApps, error: res.data?.error ?? "Server not available" };
-  return { ...res.data, date };
+  // Format dari daftar (/detail-formats) tetap dipakai: hanya daftar itu yang
+  // membawa can_upload / description (respons /details tidak)
+  return { ...res.data, format: { ...res.data.format, ...format }, date };
 }

@@ -97,14 +97,21 @@ func main() {
 		// Detail penumpang: sub (REVENUE/MANIFEST) dicek lagi per format di handler
 		detailView := handlerPublic.RequireAnyPermit("PMT:FLIGHT:REVENUE:DETAIL:VIEW", "PMT:FLIGHT:MANIFEST:DETAIL:VIEW")
 		flight.GET("/detail-formats", detailView, handlerFlight.DetailFormats)
+		flight.GET("/detail-format-counts", detailView, handlerFlight.DetailFormatCounts)
 		// Sub log (REVENUE/MANIFEST) diisi handler dari format yang dipakai
 		flight.GET("/details", audit("VIEW", "FLIGHT", "", "DETAIL"), detailView, handlerFlight.Details)
 		// Download: permit per sub format (REVENUE/MANIFEST) dicek lagi di handler
+		// Upload perbaikan format Revenue Error / Manifest Error (permit UPLOAD dicek handler)
+		// Data issues untuk penanggung jawab error (divisi dicek handler)
+		flight.GET("/issues/summary", handlerFlight.IssueSummary)
+		flight.POST("/issues/run", audit("CREATE", "PROCESS", "PSGLST", "DATA"), handlerFlight.IssueRun)
+		flight.POST("/details/upload", audit("UPDATE", "FLIGHT", "", "DETAIL"), handlerFlight.DetailsUpload)
 		flight.GET("/details/download", audit("DOWNLOAD", "FLIGHT", "", "DETAIL"), handlerPublic.RequireAnyPermit("PMT:FLIGHT:REVENUE:DETAIL:DOWNLOAD", "PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD"), handlerFlight.DetailsDownload)
 		// Manifest: insight per kasus (docs/flight/07-manifest-cases.md). Tab
 		// ditentukan format manifest role; akses = boleh lihat detail manifest.
 		pmtManifestView := handlerPublic.RequirePermit("PMT:FLIGHT:MANIFEST:DETAIL:VIEW")
 		flight.GET("/manifest-options", pmtManifestView, handlerFlight.ManifestOptions)
+		flight.GET("/manifest-tab-counts", pmtManifestView, handlerFlight.ManifestTabCounts)
 		flight.GET("/manifest-insight", audit("VIEW", "FLIGHT", "MANIFEST", "INSIGHT"), pmtManifestView, handlerFlight.ManifestInsight)
 		// Penumpang satu flight untuk kasus tab (klik baris daftar kasus)
 		flight.GET("/manifest-flight", audit("VIEW", "FLIGHT", "MANIFEST", "DETAIL"), pmtManifestView, handlerFlight.ManifestFlight)
@@ -184,6 +191,8 @@ func runMnfsmr(args []string) {
 	if *to == 0 {
 		*to = *from
 	}
+	// Koneksi fungsi apndix: pemeriksaan angka tidak wajar sebelum summary
+	handlerProcess.Setup()
 	// Index prmkey wajib ada sebelum upsert (tanpa index = scan per flight)
 	fncMnfsmr.EnsureIndexes()
 	if err := fncMnfsmr.Backfill(int32(*from), int32(*to), "CLI"); err != nil {

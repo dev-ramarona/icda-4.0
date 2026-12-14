@@ -16,6 +16,10 @@ import { AssetBusy } from "./loading";
 // Batas aman: kalau URL tidak berubah (mis. navigasi dibatalkan), lepas sendiri
 const MAX_WAIT_MS = 20_000;
 
+// Link ke file (download CSV, lampiran) bukan pindah halaman: URL tidak
+// berubah, jadi jangan diburamkan (dulu loader berputar sampai 20 detik)
+const FILE_PATHS = ["/private/download", "/private/manifest-file"];
+
 export function AssetRouteBusy({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -29,6 +33,8 @@ export function AssetRouteBusy({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
+      // Klik dari kode (mis. tombol download membuat link lalu mengkliknya)
+      if (!e.isTrusted) return;
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
         return; // buka di tab baru dsb.
       const a = (e.target as Element | null)?.closest?.("a");
@@ -38,6 +44,7 @@ export function AssetRouteBusy({ children }: { children: React.ReactNode }) {
       if (!href || href.startsWith("#")) return;
       const next = new URL(a.href, window.location.href);
       if (next.origin !== window.location.origin) return;
+      if (FILE_PATHS.some((p) => next.pathname.startsWith(p))) return;
       if (
         next.pathname === window.location.pathname &&
         next.search === window.location.search

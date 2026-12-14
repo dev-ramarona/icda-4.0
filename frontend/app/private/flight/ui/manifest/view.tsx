@@ -34,6 +34,7 @@ import {
   ManifestTab,
 } from "../../models/manifest";
 import { CheckSection } from "./check";
+import ManifestTabPicker from "./tabs";
 import { ChartGradients, ChartTooltip } from "../revenue/parts";
 import {
   fmtDate,
@@ -129,31 +130,7 @@ export default function ManifestView({
 
   return (
     <div className="flex flex-col gap-3 pb-3">
-      {/* Tab kasus */}
-      {tabs.length > 1 && (
-        <nav
-          className="mx-3 flex flex-wrap justify-center gap-0.5 self-center rounded-lg bg-white p-0.5 ring-1 ring-slate-200"
-          aria-label="Manifest cases"
-        >
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => openTab(t.key)}
-              aria-current={t.key === shownTab ? "page" : undefined}
-              className={`cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap duration-200 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none ${
-                t.key === shownTab
-                  ? "bg-sky-800 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {t.title}
-            </button>
-          ))}
-        </nav>
-      )}
-
-      {/* Filter sama dengan Revenue (tanpa region) + periode */}
+      {/* Filter sama dengan Revenue; Manifest case di tempat Region */}
       <FlightFilterBar
         key={`${query.tab}|${query.d}|${query.pd}|${query.al}|${query.og}`}
         options={{ airlines, departures, min: firstDate, max: lastDate }}
@@ -165,6 +142,17 @@ export default function ManifestView({
         rangeLabel={start && end ? fmtPeriod(start, end) : undefined}
         pending={waiting}
         onApply={(p) => replace({ ...p, rg: null, ds: null, de: null })}
+        lead={
+          tabs.length > 1 && (
+            <ManifestTabPicker
+              tabs={tabs}
+              value={shownTab}
+              query={query}
+              pending={waiting}
+              onChange={openTab}
+            />
+          )
+        }
       />
 
       <AssetBusy busy={waiting} className="flex flex-col gap-3 px-3">
@@ -561,7 +549,7 @@ function FlightPassengers({
             type="button"
             onClick={onClose}
             aria-label="Close passenger list"
-            className="flex h-8 cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 duration-200 hover:bg-slate-50"
+            className="flex h-9 cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 duration-200 hover:bg-slate-50"
           >
             <X className="h-3.5 w-3.5" /> Close
           </button>
