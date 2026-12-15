@@ -84,6 +84,12 @@ func EnsureIndexes() {
 		{"psglst_psgdtl", bson.D{{Key: "airlfl", Value: 1}, {Key: "routfl", Value: 1}, {Key: "datefl", Value: 1}}, "fix upload route median"},
 		// Upload perbaikan manifest: tiket/coupon dipakai penumpang lain
 		{"psglst_psgdtl", bson.D{{Key: "tktnvc", Value: 1}, {Key: "cpnbvc", Value: 1}}, "fix upload duplicate ticket"},
+		// Error log: dulu hanya _id, padahal proses upsert per prmkey dan
+		// halaman Process menyaring status + tanggal
+		{"psglst_logerr", bson.D{{Key: "prmkey", Value: 1}}, "error log upsert"},
+		{"psglst_logerr", bson.D{{Key: "erstat", Value: 1}, {Key: "datefl", Value: -1}, {Key: "timeup", Value: -1}}, "pending errors list"},
+		// Cek ulang Block Time: flight satu rute pada satu tanggal
+		{"psglst_psgsmr", bson.D{{Key: "datefl", Value: 1}, {Key: "routfl", Value: 1}}, "block time recheck"},
 	}
 	for _, ix := range indexes {
 		start := time.Now()

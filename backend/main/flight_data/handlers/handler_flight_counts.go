@@ -157,7 +157,8 @@ func DetailFormatCounts(c *gin.Context) {
 	)
 	sem := make(chan struct{}, 6)
 	for _, f := range formats {
-		if sub != "" && f.Sub != sub {
+		// Over pax: baris = flight + cabin, bukan penumpang; tanpa angka
+		if (sub != "" && f.Sub != sub) || isOverpax(f) {
 			continue
 		}
 		wg.Add(1)

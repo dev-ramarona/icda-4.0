@@ -81,34 +81,9 @@ func PsglstRun(c *gin.Context) {
 // PsglstErrlog: error log psglst. Query: datefl (YYMMDD, opsional),
 // erstat (default Pending), erdvsn (MNFEST/SLSRPT), airlfl.
 func PsglstErrlog(c *gin.Context) {
-	filter := bson.M{"erstat": "Pending"}
-	if v := c.Query("erstat"); v != "" && v != "ALL" {
-		filter["erstat"] = v
-	} else if v == "ALL" {
-		delete(filter, "erstat")
-	}
-	if v, err := strconv.Atoi(c.Query("datefl")); err == nil && v > 0 {
-		filter["datefl"] = int32(v)
-	}
-	if v := c.Query("erdvsn"); v != "" {
-		filter["erdvsn"] = v
-	}
-	// Penanggung jawab error tanpa permit proses (mis. RUSTAM, MIDAR): hanya
-	// divisi yang ditangani (upload Manifest -> MNFEST, Revenue -> SLSRPT)
-	if divs := errlogDivisions(c); divs != nil {
-		if v, ok := filter["erdvsn"].(string); ok && !slices.Contains(divs, v) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "your role does not handle this division"})
-			return
-		}
-		if _, ok := filter["erdvsn"]; !ok {
-			filter["erdvsn"] = bson.M{"$in": divs}
-		}
-	}
-	if v := c.Query("erpart"); v != "" {
-		filter["erpart"] = v
-	}
-	if v := c.Query("airlfl"); v != "" {
-		filter["airlfl"] = v
+	filter, ok := errlogFilter(c)
+	if !ok {
+		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -143,6 +118,103 @@ func PsglstErrlog(c *gin.Context) {
 		_ = pc.All(ctx, &parts)
 	}
 	c.JSON(http.StatusOK, gin.H{"data": rows, "total": total, "parts": parts, "divisions": errlogDivisions(c)})
+}
+
+// Label jenis error untuk file download (sama dengan lib/psglst.ts)
+var errlogPart = map[string]string{
+	"sssion": "Sabre login failed",
+	"fllstl": "Flight list failed",
+	"fldtil": "Flight detail failed",
+	"flhour": "Flight hour missing",
+	"blockt": "Block time missing in master",
+	"blockc": "Flight hour ≠ block time",
+	"fllist": "Flight not closed yet",
+	"psglst": "Passenger list failed",
+	"psgdtl": "Passengers incomplete",
+	"provnc": "Region missing in master",
+}
+
+var errlogDivision = map[string]string{"MNFEST": "Manifest", "SLSRPT": "Sales report"}
+
+// GET /process/psglst/errlog/download: semua error sesuai filter halaman
+// (tanpa batas 1000 baris), CSV
+func PsglstErrlogDownload(c *gin.Context) {
+	filter, ok := errlogFilter(c)
+	if !ok {
+		return
+	}
+	cols := []handlerPublic.CSVColumn{
+		{Key: "erpart", Label: "Problem"},
+		{Key: "erdvsn", Label: "Division"},
+		{Key: "erstat", Label: "Status"},
+		{Key: "datefl", Label: "Flight date", Kind: handlerPublic.CSVDate},
+		{Key: "airlfl", Label: "Airline"},
+		{Key: "flnbfl", Label: "Flight"},
+		{Key: "depart", Label: "Departure"},
+		{Key: "routfl", Label: "Route"},
+		{Key: "plntyp", Label: "Aircraft group"},
+		{Key: "flhour", Label: "Flight hour", Kind: handlerPublic.CSVMoney},
+		{Key: "blockt", Label: "Block time", Kind: handlerPublic.CSVMoney},
+		{Key: "paxdif", Label: "Pax difference"},
+		{Key: "flstat", Label: "Flight status"},
+		{Key: "timeup", Label: "Logged", Kind: handlerPublic.CSVDateTime},
+		{Key: "prmkey", Label: "Key"},
+	}
+	name := "pending-errors"
+	if v := c.Query("datefl"); v != "" {
+		name += "-" + v
+	} else {
+		name += "-all-dates"
+	}
+	handlerPublic.StreamCSV(c, name, cols, "psglst_logerr", mongo.Pipeline{
+		{{Key: "$match", Value: filter}},
+		{{Key: "$sort", Value: bson.D{{Key: "datefl", Value: -1}, {Key: "timeup", Value: -1}}}},
+	}, func(doc bson.M) []string {
+		row := handlerPublic.CSVRow(doc, cols)
+		if v, ok := errlogPart[row[0]]; ok {
+			row[0] = v
+		}
+		if v, ok := errlogDivision[row[1]]; ok {
+			row[1] = v
+		}
+		return row
+	})
+}
+
+// errlogFilter: filter error log dari query (dipakai daftar & download).
+// datefl (YYMMDD, kosong = semua tanggal), erstat (default Pending, ALL =
+// semua), erdvsn, erpart, airlfl. Divisi dibatasi sesuai role.
+func errlogFilter(c *gin.Context) (bson.M, bool) {
+	filter := bson.M{"erstat": "Pending"}
+	if v := c.Query("erstat"); v != "" && v != "ALL" {
+		filter["erstat"] = v
+	} else if v == "ALL" {
+		delete(filter, "erstat")
+	}
+	if v, err := strconv.Atoi(c.Query("datefl")); err == nil && v > 0 {
+		filter["datefl"] = int32(v)
+	}
+	if v := c.Query("erdvsn"); v != "" {
+		filter["erdvsn"] = v
+	}
+	// Penanggung jawab error tanpa permit proses (mis. RUSTAM, MIDAR): hanya
+	// divisi yang ditangani (upload Manifest -> MNFEST, Revenue -> SLSRPT)
+	if divs := errlogDivisions(c); divs != nil {
+		if v, ok := filter["erdvsn"].(string); ok && !slices.Contains(divs, v) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "your role does not handle this division"})
+			return nil, false
+		}
+		if _, ok := filter["erdvsn"]; !ok {
+			filter["erdvsn"] = bson.M{"$in": divs}
+		}
+	}
+	if v := c.Query("erpart"); v != "" {
+		filter["erpart"] = v
+	}
+	if v := c.Query("airlfl"); v != "" {
+		filter["airlfl"] = v
+	}
+	return filter, true
 }
 
 // errlogDivisions: divisi error yang boleh dilihat user di halaman Process.

@@ -3,6 +3,7 @@
 import { backendFetch } from "@/lib/backend";
 import { getAccessToken } from "@/lib/session";
 import { IssueSummaries } from "../models/issues";
+import { FixAction, FixResult } from "@/app/private/process/models/process";
 
 type Fail = { error?: string };
 
@@ -20,20 +21,20 @@ export async function ActionIssueSummary(): Promise<{
   return { data: res.data };
 }
 
-// Retry / Ignore satu pending error (penanggung jawab error tanpa permit proses)
-export async function ActionIssueRun(
-  prmkey: string,
-  ignore: boolean,
-): Promise<{ ok?: boolean; error?: string }> {
+// Perbaiki beberapa pending error sekaligus (ceklis / tombol per baris)
+export async function ActionIssueFix(
+  prmkeys: string[],
+  action: FixAction,
+): Promise<FixResult> {
   const token = await getAccessToken();
-  const res = await backendFetch<Fail>("/icda/v1/flight/issues/run", {
+  const res = await backendFetch<FixResult>("/icda/v1/flight/issues/fix", {
     accessToken: token,
     method: "POST",
-    body: { prmkey, ignore },
+    body: { prmkeys, action },
   });
   if (!res.ok) {
     if (res.status == 0) return { error: "Server offline" };
     return { error: res.data?.error ?? "Not started" };
   }
-  return { ok: true };
+  return res.data;
 }

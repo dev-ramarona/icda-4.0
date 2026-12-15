@@ -231,3 +231,29 @@ func FncApndixFormatTimeot(inputx int) string {
 	}
 	return fmtdte.Format("2006-01-02T15:04")
 }
+
+// PlntypOf = kelompok pesawat untuk Block Time dari konfigurasi kursi
+// ("12/168" atau "180"): 72 kursi = NBP, < 250 = NBJ, selebihnya WBJ.
+// Kosong = NBJ (aturan proses lama).
+func PlntypOf(seatcn string) string {
+	if seatcn == "" {
+		return "NBJ"
+	}
+	total := 0
+	if strings.Contains(seatcn, "/") {
+		parts := strings.Split(seatcn, "/")
+		biz, _ := strconv.Atoi(parts[0])
+		eco, _ := strconv.Atoi(parts[1])
+		total = biz + eco
+	} else {
+		total, _ = strconv.Atoi(seatcn)
+	}
+	switch {
+	case total == 72:
+		return "NBP"
+	case total < 250:
+		return "NBJ"
+	default:
+		return "WBJ"
+	}
+}

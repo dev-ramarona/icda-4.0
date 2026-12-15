@@ -24,6 +24,7 @@ const DESC: Record<string, string> = {
   PALL: "Booked vs flown",
   JEDDAH: "Passengers routed via Jeddah",
   THAILION: "Thai Lion region",
+  OVERPAX: "Per flight and cabin: cabin count, seats, highest check-in number",
 };
 const errorDesc = (sub: string) =>
   `${sub === "REVENUE" ? "Sales report" : "Manifest"} NOT CLEAR, download, fix and upload`;

@@ -33,6 +33,36 @@ export type PsglstJob = {
   pending: number;
   dbfail: number;
   smrsts: string; // hasil update summary manifest setelah proses
+  // Perbaikan pending error: "" = proses biasa, "queue" = retry penuh
+  // beberapa flight berurutan, "flhour" = flight hour saja dari Sabre
+  mode?: "" | "queue" | "flhour";
+  qtotal?: number;
+  qdone?: number;
+  qclear?: number;
+  qnotes?: string[]; // item yang belum beres
+};
+
+// Aksi perbaikan pending error (POST /flight/issues/fix)
+//   retry  = proses ulang penuh lewat Sabre (per flight)
+//   flhour = flight hour saja dari Sabre
+//   dtbase = cek ulang dari master di database (tanpa Sabre)
+//   ignore = tandai diabaikan
+export type FixAction = "retry" | "flhour" | "dtbase" | "ignore";
+
+export type FixOutcome = {
+  prmkey: string;
+  status: "Clear" | "Pending" | "Skip" | "Ignore";
+  note: string;
+};
+
+export type FixResult = {
+  action?: FixAction;
+  results?: FixOutcome[];
+  count?: Partial<Record<FixOutcome["status"], number>>;
+  jobid?: string;
+  started?: number; // job Sabre: jumlah flight / error yang dikirim
+  message?: string;
+  error?: string;
 };
 
 export type PsglstErrlog = {

@@ -16,6 +16,8 @@ function targetPath(target: string): string | null {
     return "/icda/v1/flight/manifest-check/template";
   if (target === "flight-manifest-cases")
     return "/icda/v1/flight/manifest-cases/download";
+  if (target === "process-errlog")
+    return "/icda/v1/process/psglst/errlog/download";
   if (target === "flight-cargo")
     return "/icda/v1/flight/cargo-aggregates/download";
   const user = /^user-(account|role|format|permit|log)$/.exec(target);

@@ -83,11 +83,28 @@ kalau role menangani divisi itu. Klik kartu -> `/private/process/psglst
 
 Halaman Process: filter Pending errors **Problem** (jenis + jumlah), **Division**, tanggal atau **All dates**.
 Penanggung jawab error tanpa permit proses (RUSTAM, MIDAR: role diberi `PMT:PROCESS:PSGLST:DATA:VIEW`) hanya
-melihat divisinya (backend membatasi `erdvsn`) dan bisa Retry / Ignore lewat `POST /flight/issues/run`;
+melihat divisinya (backend membatasi `erdvsn`) dan bisa memperbaiki error divisinya;
 tombol jalankan proses penuh tetap untuk permit CREATE.
 
+### Perbaikan Pending errors (per baris atau ceklis sekaligus)
+
+Komponen `frontend/app/private/process/ui/psglst/errors.tsx`, backend `POST /flight/issues/fix {prmkeys, action}`
+(`handler_flight_issues.go`, logika di `backend/main/process/psglst/function/fixerr.go`). Maks 1000 error per
+permintaan; yang lewat Sabre maks 100 error / flight. Error yang tidak cocok dengan aksinya dilewati (Skip) + alasan.
+
+| Aksi | Untuk | Cara kerja |
+|---|---|---|
+| **Retry** | Manifest + error lain (bukan blockt) | Proses ulang penuh lewat Sabre. Error satu flight digabung jadi satu run; lebih dari satu flight = antrean berurutan (`StartQueue`, status `mode=queue`). Tanggal maks H-`Mxdays`. |
+| **Flight hour** | `flhour`, `blockc` | Hanya perintah flight hour Sabre (satu session per airline, `mode=flhour`). Hasil ke `apndix_flhour`, psgsmr + psgdtl `flhour`, lalu dibandingkan dengan Block Time. Tanggal maks H-`Mxdays`. |
+| **Recheck** | `blockc`, `blockt`, `flhour`, `provnc` | Tanpa Sabre, semua tanggal. blockc: flight hour vs `apndix_blockt` (kelompok pesawat dari `seatcn` psgsmr, `PlntypOf`). blockt: Block Time sudah ada? lalu dibandingkan dengan flight rute itu di tanggal error (bisa memunculkan blockc). flhour: dari Block Time, kalau tidak ada dari Master Flight Hour (urutan proses). provnc: region dari `apndix_provnc` ke psgdtl + psgsmr flight itu, summary manifest dibangun ulang (antrean). |
+| **Ignore** | semua | `erstat=Ignore`, `erignr/updtby` = user. Muncul lagi hanya kalau proses berikutnya menemukannya. |
+
+Error yang di-Ignore tidak dimunculkan lagi oleh Recheck / Flight hour. Download CSV: `GET /process/psglst/errlog/download`
+(filter sama dengan daftar, tanpa batas 1000 baris; target `process-errlog`).
+
 Endpoint: `GET /icda/v1/flight/issues/summary` (jumlah per erpart + divisi), `GET /process/psglst/errlog`
-`?datefl=&erpart=&erdvsn=` (+ `parts`, `divisions`), `POST /flight/issues/run {prmkey, ignore}`.
+`?datefl=&erpart=&erdvsn=` (+ `parts`, `divisions`), `GET /process/psglst/errlog/download`, `POST /flight/issues/fix {prmkeys, action}`
+(`POST /flight/issues/run` lama tetap ada, tidak dipakai halaman).
 
 ## Nilai manual menang + cadangan
 

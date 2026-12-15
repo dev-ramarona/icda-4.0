@@ -48,23 +48,7 @@ var errlogMu sync.Mutex
 func FncPsglstErrlogManage(errlog mdlPsglst.MdlPsglstErrlogDtbase,
 	isterr bool, sycErrlog *sync.Map, nowErignr, nowPrmkey *string) {
 
-	// Set primary key
-	var datefl = strconv.Itoa(int(errlog.Datefl))
-	var airlfl, flnbfl = errlog.Airlfl, errlog.Flnbfl
-	var routfl, erpart = errlog.Routfl, errlog.Erpart
-	switch erpart {
-	case "sssion":
-		errlog.Prmkey = erpart + airlfl + datefl
-	case "fllstl":
-		errlog.Prmkey = erpart + airlfl + errlog.Depart + datefl + flnbfl
-	case "blockt":
-		errlog.Prmkey = erpart + routfl + errlog.Plntyp
-	case "fldtil", "flhour", "psglst", "psgdtl", "fllist", "provnc", "blockc":
-		errlog.Prmkey = erpart + airlfl + flnbfl + routfl + datefl
-		if errlog.Depart == "" && len(routfl) >= 3 {
-			errlog.Depart = routfl[:3]
-		}
-	}
+	errlogKey(&errlog)
 
 	errlogMu.Lock()
 	var istclr = false
@@ -104,6 +88,27 @@ func FncPsglstErrlogManage(errlog mdlPsglst.MdlPsglstErrlogDtbase,
 				SetUpsert(true)}, "psglst_logerr")
 		if rsupdt != nil {
 			log.Printf("psglst errlog %s gagal disimpan: %v", errlog.Prmkey, rsupdt)
+		}
+	}
+}
+
+// errlogKey mengisi prmkey error log (aturan proses lama) dan Depart dari
+// rute kalau kosong
+func errlogKey(errlog *mdlPsglst.MdlPsglstErrlogDtbase) {
+	var datefl = strconv.Itoa(int(errlog.Datefl))
+	var airlfl, flnbfl = errlog.Airlfl, errlog.Flnbfl
+	var routfl, erpart = errlog.Routfl, errlog.Erpart
+	switch erpart {
+	case "sssion":
+		errlog.Prmkey = erpart + airlfl + datefl
+	case "fllstl":
+		errlog.Prmkey = erpart + airlfl + errlog.Depart + datefl + flnbfl
+	case "blockt":
+		errlog.Prmkey = erpart + routfl + errlog.Plntyp
+	case "fldtil", "flhour", "psglst", "psgdtl", "fllist", "provnc", "blockc":
+		errlog.Prmkey = erpart + airlfl + flnbfl + routfl + datefl
+		if errlog.Depart == "" && len(routfl) >= 3 {
+			errlog.Depart = routfl[:3]
 		}
 	}
 }

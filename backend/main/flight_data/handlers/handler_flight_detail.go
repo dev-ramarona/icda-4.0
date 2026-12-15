@@ -531,6 +531,36 @@ func Details(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	limit = min(max(limit, 1), 100)
+	page = max(page, 1)
+
+	// Over pax: baris per flight + cabin (handler_flight_overpax.go)
+	if isOverpax(format) {
+		all, err := overpaxRows(match)
+		if err != nil {
+			log.Printf("detail %s gagal: %v", format.Key, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "detail not available"})
+			return
+		}
+		fields := overpaxColumns(format)
+		from := min((page-1)*limit, len(all))
+		to := min(from+limit, len(all))
+		data := make([]bson.M, 0, to-from)
+		for _, row := range all[from:to] {
+			out := bson.M{}
+			for _, f := range fields {
+				if v, has := row[f]; has {
+					out[f] = v
+				}
+			}
+			data = append(data, out)
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"format":  gin.H{"key": format.Key, "title": format.Title, "sub": format.Sub},
+			"columns": detailColumns(fields),
+			"details": gin.H{"data": data, "total": len(all)},
+		})
+		return
+	}
 	rows, err := handlerPublic.GetPageCount[bson.M](detailCollection, match, mongo.Pipeline{
 		{{Key: "$match", Value: match}},
 		{{Key: "$sort", Value: detailSort}},
@@ -566,6 +596,25 @@ func Details(c *gin.Context) {
 func DetailsDownload(c *gin.Context) {
 	format, match, project, ok := detailQuery(c, "DOWNLOAD")
 	if !ok {
+		return
+	}
+	if isOverpax(format) {
+		rows, err := overpaxRows(match)
+		if err != nil {
+			log.Printf("download %s gagal: %v", format.Key, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "download gagal"})
+			return
+		}
+		cols := []handlerPublic.CSVColumn{}
+		for _, col := range detailColumns(overpaxColumns(format)) {
+			cols = append(cols, handlerPublic.CSVColumn{Key: col.Key, Label: col.Label, Kind: csvKind(col.Kind)})
+		}
+		out := make([][]string, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, handlerPublic.CSVRow(r, cols))
+		}
+		handlerPublic.WriteCSV(c, fmt.Sprintf("detail-%s-%s-%s", format.Key, c.Query("date_start"),
+			c.DefaultQuery("date_end", c.Query("date_start"))), cols, out)
 		return
 	}
 	cols := []handlerPublic.CSVColumn{}

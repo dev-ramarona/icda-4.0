@@ -203,6 +203,7 @@ Format yang ada:
 | `FMT:FLIGHT:MANIFEST:DETAIL:CREW` | `isitnr in [STAFF, NONREV]` |
 | `FMT:FLIGHT:MANIFEST:DETAIL:JEDDAH` | `routvf regex [JED]` |
 | `FMT:FLIGHT:MANIFEST:DETAIL:PALL` | — (33 kolom format PALL, sejak 2026-12-04) |
+| `FMT:FLIGHT:MANIFEST:DETAIL:OVERPAX` | — (baris per flight + cabin, bukan per penumpang; `handler_flight_overpax.go`, sejak 2026-12-14) |
 
 Isi `fields` lengkap setiap format: baca langsung dari DB (`db.user_format.find({}, {key:1, fields:1})`).
 

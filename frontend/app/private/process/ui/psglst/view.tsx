@@ -1,26 +1,22 @@
 "use client";
 
 import { AssetPortal } from "@/assets/portal";
-import { DIVISION, ERPART } from "@/lib/psglst";
 
 // Halaman proses Passenger List (psglst): form jalankan proses, status
-// berjalan (dipoll tiap 3 detik), error log Pending (retry / ignore), dan
+// berjalan (dipoll tiap 3 detik), error log Pending (errors.tsx), dan
 // riwayat proses per tanggal.
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { EyeOff, Plane, PlaneTakeoff, Play, RotateCcw } from "lucide-react";
-import { AssetPanel, AssetSegment } from "@/assets/panel";
-import { AssetFilterSelect } from "@/assets/select";
+import { Plane, PlaneTakeoff, Play } from "lucide-react";
+import { AssetPanel } from "@/assets/panel";
 import { AssetField, FIELD_TEXT } from "@/assets/field";
 import { AssetStatus } from "@/assets/status";
-import { AssetDataTable, DataColumn } from "@/assets/table";
 import { HandleQueryReplace } from "@/lib/query";
 import { fmtYymmdd } from "@/lib/kpi";
 import {
   BTN_DARK,
   BTN_LIGHT,
-  BTN_SMALL,
   DateField,
   daysAgoIso,
   Fact,
@@ -34,8 +30,8 @@ import {
   ActionPsglstRun,
   ActionPsglstStatus,
 } from "../../handlers/action";
-import { ActionIssueRun } from "@/app/private/flight/handlers/issues-action";
 import SummaryPanel from "./summary";
+import ErrorsPanel from "./errors";
 import {
   MnfsmrStatus,
   PsglstActlog,
@@ -44,8 +40,6 @@ import {
   PsglstJob,
   PsglstParams,
 } from "../../models/process";
-
-// Penjelasan singkat tiap jenis error (erpart) dari proses lama
 
 export default function PsglstView({
   canRun,
@@ -159,127 +153,6 @@ export default function PsglstView({
     if (res.status) jobSet(res.status);
     messageSet({ ok: true, text: "Process started" });
   };
-
-  // Retry / ignore satu error log: proses ulang cakupan error itu saja
-  const retryParams = (row: PsglstErrlog, ignore: boolean) => {
-    const p = {
-      datefl: row.datefl,
-      airlfl: row.airlfl,
-      depart: row.depart || (row.routfl ?? "").slice(0, 3),
-      flnbfl: row.flnbfl ?? "",
-    };
-    askRun({
-      ...p,
-      worker: autoWorker(p),
-      prmkey: ignore ? "" : row.prmkey,
-      erignr: ignore ? row.prmkey : "",
-    });
-  };
-  // Penanggung jawab error tanpa permit proses: Retry / Ignore divisinya
-  const handles = (row: PsglstErrlog) =>
-    canRun || !!divisions?.includes(row.erdvsn);
-  const issueRun = async (row: PsglstErrlog, ignore: boolean) => {
-    if (
-      !window.confirm(
-        `${ignore ? "Ignore" : "Retry"} ${ERPART[row.erpart] ?? row.erpart} for ${row.airlfl}${row.flnbfl ?? ""} ${fmtYymmdd(row.datefl)}? Only this error's scope is processed again.`,
-      )
-    )
-      return;
-    messageSet(null);
-    const out = await ActionIssueRun(row.prmkey, ignore);
-    messageSet(
-      out.error
-        ? { ok: false, text: out.error }
-        : { ok: true, text: `${ignore ? "Ignore" : "Retry"} started` },
-    );
-    const s = await ActionPsglstStatus();
-    if (s) jobSet(s);
-  };
-  const onRetry = (row: PsglstErrlog, ignore: boolean) =>
-    canRun ? retryParams(row, ignore) : issueRun(row, ignore);
-  // blockt tidak terikat airline/flight: diperbaiki di Master > Block Time
-  const canRetry = (row: PsglstErrlog) =>
-    handles(row) &&
-    !running &&
-    row.erpart !== "blockt" &&
-    !!row.airlfl &&
-    row.datefl >= isoToYymmdd(daysAgoIso(config.maxdays));
-
-  const columns: DataColumn<PsglstErrlog>[] = [
-    {
-      key: "erpart",
-      title: "Problem",
-      render: (r) => (
-        <div>
-          <div className="font-semibold">{ERPART[r.erpart] ?? r.erpart}</div>
-          <div className="text-[0.625rem] text-slate-400">{r.prmkey}</div>
-        </div>
-      ),
-    },
-    {
-      key: "erdvsn",
-      title: "Division",
-      render: (r) => DIVISION[r.erdvsn] ?? r.erdvsn,
-    },
-    {
-      key: "flight",
-      title: "Flight",
-      render: (r) => (r.flnbfl ? `${r.airlfl}${r.flnbfl}` : r.airlfl || "-"),
-    },
-    {
-      key: "routfl",
-      title: "Route",
-      render: (r) => r.routfl || r.depart || "-",
-    },
-    {
-      key: "detail",
-      title: "Detail",
-      render: (r) =>
-        [
-          r.paxdif && `pax ${r.paxdif}`,
-          r.flstat && `status ${r.flstat}`,
-          r.plntyp && `aircraft ${r.plntyp}`,
-          r.erpart === "blockc" && `${r.flhour} h vs ${r.blockt} h`,
-        ]
-          .filter(Boolean)
-          .join(" · ") || "-",
-    },
-    { key: "timeup", title: "Logged", render: (r) => fmtTimeup(r.timeup) },
-    ...(canRun || (divisions?.length ?? 0) > 0
-      ? [
-          {
-            key: "act",
-            title: "Action",
-            sortable: false,
-            render: (r: PsglstErrlog) =>
-              r.erpart === "blockt" ? (
-                <span className="text-xs text-slate-400">
-                  Fix in Master › Block Time
-                </span>
-              ) : (
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    disabled={!canRetry(r)}
-                    onClick={() => onRetry(r, false)}
-                    className={`${BTN_SMALL} bg-white text-sky-800 ring-sky-200 hover:bg-sky-50`}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" /> Retry
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canRetry(r)}
-                    onClick={() => onRetry(r, true)}
-                    className={`${BTN_SMALL} bg-white text-slate-600 ring-slate-200 hover:bg-slate-50`}
-                  >
-                    <EyeOff className="h-3.5 w-3.5" /> Ignore
-                  </button>
-                </div>
-              ),
-          } as DataColumn<PsglstErrlog>,
-        ]
-      : []),
-  ];
 
   const result = job?.result;
   const resultStatus = running
@@ -462,7 +335,11 @@ export default function PsglstView({
                 <div className="flex justify-between text-sm font-semibold text-slate-600">
                   <span>
                     {running
-                      ? `Processing ${job.airlfl || "…"}`
+                      ? job.mode === "flhour"
+                        ? `Flight hour from Sabre ${job.airlfl || "…"}`
+                        : job.mode === "queue"
+                          ? `Retry queue ${Math.min((job.qdone ?? 0) + 1, job.qtotal ?? 0)} / ${job.qtotal} · ${job.airlfl || "…"}`
+                          : `Processing ${job.airlfl || "…"}`
                       : `Finished ${fmtIso(job.finshd)}`}
                   </span>
                   <span>{job.progress.toFixed(1)}%</span>
@@ -502,8 +379,24 @@ export default function PsglstView({
                 {job.dbfail > 0 && (
                   <Fact k="DB write failed" v={String(job.dbfail)} warn />
                 )}
-                {job.params.prmkey && <Fact k="Retry" v={job.params.prmkey} />}
-                {job.params.erignr && <Fact k="Ignore" v={job.params.erignr} />}
+                {job.mode ? (
+                  <>
+                    <Fact
+                      k={job.mode === "queue" ? "Flights done" : "Errors done"}
+                      v={`${job.qdone ?? 0} / ${job.qtotal ?? 0}`}
+                    />
+                    <Fact k="Clear" v={String(job.qclear ?? 0)} />
+                  </>
+                ) : (
+                  <>
+                    {job.params.prmkey && (
+                      <Fact k="Retry" v={job.params.prmkey} />
+                    )}
+                    {job.params.erignr && (
+                      <Fact k="Ignore" v={job.params.erignr} />
+                    )}
+                  </>
+                )}
               </dl>
               {job.errmsg && (
                 <div className="rounded-lg bg-red-50 p-2 text-xs text-red-700 ring-1 ring-red-200">
@@ -517,6 +410,13 @@ export default function PsglstView({
                   {job.smrsts}
                 </div>
               )}
+              {(job.qnotes?.length ?? 0) > 0 && (
+                <ul className="flex max-h-32 flex-col gap-0.5 overflow-auto rounded-lg bg-amber-50 p-2 text-xs text-amber-800 ring-1 ring-amber-200">
+                  {job.qnotes!.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              )}
               {job.flnfail.length > 0 && (
                 <div className="text-xs text-red-700">
                   Skipped after an internal error: {job.flnfail.join(", ")}
@@ -528,79 +428,20 @@ export default function PsglstView({
       </div>
 
       {/* Error log */}
-      <AssetPanel
-        title="Pending errors"
-        note={`${errlogTotal} pending${erpart ? ` · ${ERPART[erpart] ?? erpart}` : ""}${division ? ` · ${DIVISION[division] ?? division}` : ""} · ${allDates ? "all dates" : fmtYymmdd(isoToYymmdd(date))}. Retry reprocesses only that error's scope (last ${config.maxdays} days).`}
-        action={
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <AssetFilterSelect
-              label="Problem"
-              highlight
-              value={erpart}
-              onChange={(v) => queryReplace({ ep: v })}
-              options={[
-                ["", "All problems"],
-                ...parts.map((p): [string, string] => [
-                  p._id,
-                  `${ERPART[p._id] ?? p._id} (${p.count})`,
-                ]),
-                ...(erpart && !parts.some((p) => p._id === erpart)
-                  ? ([[erpart, `${ERPART[erpart] ?? erpart} (0)`]] as [
-                      string,
-                      string,
-                    ][])
-                  : []),
-              ]}
-            />
-            {(divisions === null || divisions.length > 1) && (
-              <AssetFilterSelect
-                label="Division"
-                highlight
-                value={division}
-                onChange={(v) => queryReplace({ dv: v })}
-                options={[
-                  ["", "All divisions"],
-                  ...(divisions ?? ["SLSRPT", "MNFEST"]).map(
-                    (d): [string, string] => [d, DIVISION[d] ?? d],
-                  ),
-                ]}
-              />
-            )}
-            <AssetSegment
-              label="Date"
-              showLabel
-              value={allDates ? "all" : "one"}
-              options={[
-                ["one", "One date"],
-                ["all", "All dates"],
-              ]}
-              onChange={(v) =>
-                queryReplace({ d: v === "all" ? "all" : daysAgoIso(1) })
-              }
-            />
-            {!allDates && (
-              <DateField
-                label="Error log date"
-                className="w-40"
-                value={date}
-                max={daysAgoIso(0)}
-                onChange={(v) => v && queryReplace({ d: v })}
-              />
-            )}
-          </div>
-        }
-      >
-        <AssetDataTable
-          rows={errlog}
-          columns={columns}
-          rowKey={(r) => r.prmkey}
-          empty="No pending errors for this date."
-          card={{
-            title: (r) => ERPART[r.erpart] ?? r.erpart,
-            meta: (r) => r.prmkey,
-          }}
-        />
-      </AssetPanel>
+      <ErrorsPanel
+        canRun={canRun}
+        divisions={divisions}
+        config={config}
+        running={running}
+        date={date}
+        allDates={allDates}
+        erpart={erpart}
+        division={division}
+        parts={parts}
+        errlog={errlog}
+        errlogTotal={errlogTotal}
+        onJob={jobSet}
+      />
 
       {/* Riwayat */}
       <AssetPanel

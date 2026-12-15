@@ -105,6 +105,8 @@ func main() {
 		// Data issues untuk penanggung jawab error (divisi dicek handler)
 		flight.GET("/issues/summary", handlerFlight.IssueSummary)
 		flight.POST("/issues/run", audit("CREATE", "PROCESS", "PSGLST", "DATA"), handlerFlight.IssueRun)
+		// Perbaikan beberapa error sekaligus: retry / flight hour Sabre / cek database / ignore
+		flight.POST("/issues/fix", audit("CREATE", "PROCESS", "PSGLST", "DATA"), handlerFlight.IssueFix)
 		flight.POST("/details/upload", audit("UPDATE", "FLIGHT", "", "DETAIL"), handlerFlight.DetailsUpload)
 		flight.GET("/details/download", audit("DOWNLOAD", "FLIGHT", "", "DETAIL"), handlerPublic.RequireAnyPermit("PMT:FLIGHT:REVENUE:DETAIL:DOWNLOAD", "PMT:FLIGHT:MANIFEST:DETAIL:DOWNLOAD"), handlerFlight.DetailsDownload)
 		// Manifest: insight per kasus (docs/flight/07-manifest-cases.md). Tab
@@ -167,6 +169,7 @@ func main() {
 		process.GET("/psglst/config", handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstConfig)
 		process.GET("/psglst/status", handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstStatus)
 		process.GET("/psglst/errlog", audit("VIEW", "PROCESS", "PSGLST", "DATA"), handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstErrlog)
+		process.GET("/psglst/errlog/download", audit("DOWNLOAD", "PROCESS", "PSGLST", "DATA"), handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstErrlogDownload)
 		process.GET("/psglst/actlog", handlerPublic.RequireAnyPermit(pmtPsglstView, pmtPsglstRun), handlerProcess.PsglstActlog)
 		process.POST("/psglst/run", audit("CREATE", "PROCESS", "PSGLST", "DATA"), handlerPublic.RequirePermit(pmtPsglstRun), handlerProcess.PsglstRun)
 		// Summary manifest (mnfest_mnfsmr): status & rebuild manual

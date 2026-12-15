@@ -14,6 +14,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -53,6 +54,15 @@ type JobState struct {
 	Pending  int       `json:"pending"`
 	Dbfail   int64     `json:"dbfail"`
 	Smrsts   string    `json:"smrsts"` // hasil update summary manifest
+
+	// Perbaikan pending error dari halaman Process:
+	// "" = proses biasa, "queue" = antrean retry penuh beberapa flight,
+	// "flhour" = ambil flight hour saja dari Sabre
+	Mode   string   `json:"mode"`
+	Qtotal int      `json:"qtotal"` // jumlah item antrean
+	Qdone  int      `json:"qdone"`  // item selesai
+	Qclear int      `json:"qclear"` // error yang menjadi Clear
+	Qnotes []string `json:"qnotes"` // catatan item yang belum beres (maks 30)
 }
 
 var (
@@ -133,11 +143,8 @@ func (p *RunParams) Validate() error {
 	if d.After(now) {
 		return fmt.Errorf("%w: datefl tidak boleh setelah hari ini", ErrInput)
 	}
-	// Data Sabre hanya bisa diambil sampai H-<Mxdays> (aturan proses lama)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
-	if d.Before(today.AddDate(0, 0, -fncApndix.Mxdays)) {
-		return fmt.Errorf("%w: datefl paling lama H-%d (%s)", ErrInput, fncApndix.Mxdays,
-			today.AddDate(0, 0, -fncApndix.Mxdays).Format("02 Jan 2006"))
+	if err := SabreDateOK(p.Datefl); err != nil {
+		return err
 	}
 	if p.Airlfl != "" && !slices.Contains(fncApndix.Airlns, p.Airlfl) {
 		return fmt.Errorf("%w: airline %s belum diizinkan (PSGLST_AIRLINES)", ErrInput, p.Airlfl)
@@ -165,6 +172,65 @@ func (p *RunParams) Validate() error {
 	return nil
 }
 
+// SabreDateOK: data Sabre hanya bisa diambil sampai H-<Mxdays> (aturan
+// proses lama). Dipakai juga oleh retry flight hour saja.
+func SabreDateOK(datefl int32) error {
+	d, err := time.ParseInLocation("060102", fmt.Sprintf("%06d", datefl), time.Local)
+	if err != nil {
+		return fmt.Errorf("%w: datefl harus YYMMDD", ErrInput)
+	}
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	if d.Before(today.AddDate(0, 0, -fncApndix.Mxdays)) {
+		return fmt.Errorf("%w: datefl paling lama H-%d (%s)", ErrInput, fncApndix.Mxdays,
+			today.AddDate(0, 0, -fncApndix.Mxdays).Format("02 Jan 2006"))
+	}
+	return nil
+}
+
+// begin mengambil kunci proses (satu job Sabre sekaligus, T-8) dan
+// mengosongkan status. ErrBusy kalau masih ada job yang berjalan.
+func begin(p RunParams, mode string, total int) (string, error) {
+	if !fncApndix.SabreReady() {
+		return "", errors.New("kredensial Sabre belum diisi di env")
+	}
+	if !running.CompareAndSwap(false, true) {
+		return "", ErrBusy
+	}
+	jobid := fncApndix.FncApndixCreateCduuid()
+	fncApndix.DBFail.Store(0)
+	setState(func(s *JobState) {
+		*s = JobState{Running: true, Jobid: jobid, Params: p, Flnfail: []string{},
+			Startd: time.Now().Format(time.RFC3339), Mode: mode, Qtotal: total,
+			Qnotes: []string{}}
+	})
+	return jobid, nil
+}
+
+// finish melepas kunci. r = hasil recover(): panic tidak mematikan server (K-2)
+func finish(r any) {
+	setState(func(s *JobState) {
+		s.Running = false
+		s.Finshd = time.Now().Format(time.RFC3339)
+		s.Dbfail = fncApndix.DBFail.Load()
+		if r != nil {
+			log.Printf("psglst: panic proses: %v\n%s", r, debug.Stack())
+			s.Result = "Error"
+			s.Errmsg = fmt.Sprint(r)
+		}
+	})
+	running.Store(false)
+}
+
+// addNote mencatat item antrean yang belum beres (dibatasi 30)
+func addNote(note string) {
+	setState(func(s *JobState) {
+		if len(s.Qnotes) < 30 {
+			s.Qnotes = append(s.Qnotes, note)
+		}
+	})
+}
+
 // Start menjalankan proses di background. Mengembalikan ErrBusy kalau
 // masih ada proses yang berjalan (kunci atomic, T-8).
 func Start(p RunParams) (string, error) {
@@ -174,35 +240,78 @@ func Start(p RunParams) (string, error) {
 	if err := p.Validate(); err != nil {
 		return "", err
 	}
-	if !running.CompareAndSwap(false, true) {
-		return "", ErrBusy
+	jobid, err := begin(p, "", 0)
+	if err != nil {
+		return "", err
 	}
-	jobid := fncApndix.FncApndixCreateCduuid()
-	fncApndix.DBFail.Store(0)
-	setState(func(s *JobState) {
-		*s = JobState{Running: true, Jobid: jobid, Params: p, Flnfail: []string{},
-			Startd: time.Now().Format(time.RFC3339)}
-	})
 	go run(p)
 	return jobid, nil
 }
 
-func run(p RunParams) {
-	// Kunci selalu dilepas, juga saat panic (K-2)
-	defer func() {
-		r := recover()
+// StartQueue: retry penuh beberapa flight berurutan (satu kunci proses).
+// Item yang gagal tidak menghentikan antrean.
+func StartQueue(list []RunParams) (string, error) {
+	if len(list) == 0 {
+		return "", fmt.Errorf("%w: tidak ada flight", ErrInput)
+	}
+	for i := range list {
+		if err := list[i].Validate(); err != nil {
+			return "", err
+		}
+	}
+	jobid, err := begin(list[0], "queue", len(list))
+	if err != nil {
+		return "", err
+	}
+	go func() {
+		defer func() { finish(recover()) }()
+		failed := 0
+		for i, p := range list {
+			setState(func(s *JobState) {
+				s.Params, s.Qdone, s.Progress, s.Flndone, s.Flntotl = p, i, 0, 0, 0
+				s.Airlfl = p.Airlfl
+			})
+			result, msg := runQueued(p)
+			if result != "Done" {
+				failed++
+				addNote(fmt.Sprintf("%s%s %s %06d: %s", p.Airlfl, p.Flnbfl, p.Depart, p.Datefl,
+					strings.TrimSpace(result+" "+msg)))
+			} else {
+				setState(func(s *JobState) { s.Qclear++ })
+			}
+			setState(func(s *JobState) { s.Qdone = i + 1 })
+		}
 		setState(func(s *JobState) {
-			s.Running = false
-			s.Finshd = time.Now().Format(time.RFC3339)
-			s.Dbfail = fncApndix.DBFail.Load()
-			if r != nil {
-				log.Printf("psglst: panic proses: %v\n%s", r, debug.Stack())
-				s.Result = "Error"
-				s.Errmsg = fmt.Sprint(r)
+			s.Progress = 100
+			s.Result = "Done"
+			s.Errmsg = ""
+			if failed > 0 {
+				s.Result = "Failed"
+				s.Errmsg = fmt.Sprintf("%d of %d flights are not clear yet", failed, len(list))
 			}
 		})
-		running.Store(false)
 	}()
+	return jobid, nil
+}
+
+// runQueued: satu item antrean; panic hanya menggagalkan item ini
+func runQueued(p RunParams) (result, msg string) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("psglst: panic antrean %+v: %v\n%s", p, r, debug.Stack())
+			result, msg = "Error", fmt.Sprint(r)
+		}
+	}()
+	result, _, msg = runPsglst(p)
+	if result != "Error" {
+		updateSummary(p)
+	}
+	return result, msg
+}
+
+func run(p RunParams) {
+	// Kunci selalu dilepas, juga saat panic (K-2)
+	defer func() { finish(recover()) }()
 
 	result, pending, msg := runPsglst(p)
 	setState(func(s *JobState) {
