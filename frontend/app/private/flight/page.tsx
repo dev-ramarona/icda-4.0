@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import AssetHeader from "@/assets/header";
-import AssetLayoutGrid from "@/assets/layout";
+import AssetLayoutGrid, { AssetSkeleton } from "@/assets/layout";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
 import {
   LibHasPermit,
@@ -91,9 +92,63 @@ export default async function Page(props: {
     );
   }
 
-  const options =
-    canInsight || canAggregates ? await GetRevenueOptions() : null;
-  const opts = options?.data;
+  return (
+    <main className="min-h-fit pb-10">
+      {header}
+
+      {/* Tiap bagian dimuat sendiri: detail tidak menunggu chart */}
+      {(canInsight || canAggregates) && (
+        <Suspense
+          fallback={
+            <>
+              {canInsight && <AssetSkeleton label="Insight" height="h-96" />}
+              {canAggregates && <AssetSkeleton label="Aggregates" />}
+            </>
+          }
+        >
+          <RevenueCharts
+            query={query}
+            canInsight={canInsight}
+            canAggregates={canAggregates}
+            canCargo={canCargo}
+            canDownload={can(PermitFlight.aggregatesDownload)}
+          />
+        </Suspense>
+      )}
+
+      {canDetail && (
+        <section id="detail" className="scroll-mt-24">
+          <Suspense fallback={<AssetSkeleton label="Passenger detail" />}>
+            <FetchDetail
+              querys={query as queryFlightType}
+              sub="REVENUE"
+              downloadSubs={detailDownload}
+            />
+          </Suspense>
+        </section>
+      )}
+      {/* Ringkasan pending error proses (penanggung jawab error) */}
+      {handlesIssues(token.permitkey) && <ErrorSummary page="SLSRPT" />}
+    </main>
+  );
+}
+
+// Options -> filter bar, insight dan aggregates (bagian paling lambat).
+async function RevenueCharts({
+  query,
+  canInsight,
+  canAggregates,
+  canCargo,
+  canDownload,
+}: {
+  query: RevenueQuery & queryFlightType;
+  canInsight: boolean;
+  canAggregates: boolean;
+  canCargo: boolean;
+  canDownload: boolean;
+}) {
+  const options = await GetRevenueOptions();
+  const opts = options.data;
   const date = opts && opts.max ? activeDate(query, opts) : null;
   const [insight, aggregates] = await Promise.all([
     canInsight && date ? GetRevenueInsight(query, date) : null,
@@ -102,10 +157,8 @@ export default async function Page(props: {
   const list = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
 
   return (
-    <main className="min-h-fit pb-10">
-      {header}
-
-      {options?.error && (
+    <>
+      {options.error && (
         <div className="p-3">
           <ErrorBox message={options.error} />
         </div>
@@ -162,7 +215,7 @@ export default async function Page(props: {
                     error={aggregates.error}
                     query={query}
                     downloadParams={aggregateParams(query, date)}
-                    canDownload={can(PermitFlight.aggregatesDownload)}
+                    canDownload={canDownload}
                   />
                 </AssetLayoutGrid>
               </div>
@@ -170,18 +223,6 @@ export default async function Page(props: {
           </Dim>
         </RevenueNav>
       )}
-
-      {canDetail && (
-        <section id="detail" className="scroll-mt-24">
-          <FetchDetail
-            querys={query as queryFlightType}
-            sub="REVENUE"
-            downloadSubs={detailDownload}
-          />
-        </section>
-      )}
-      {/* Ringkasan pending error proses (penanggung jawab error) */}
-      {handlesIssues(token.permitkey) && <ErrorSummary page="SLSRPT" />}
-    </main>
+    </>
   );
 }

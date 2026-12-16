@@ -1,8 +1,6 @@
 "use client";
 
 import { AssetLayoutScrolly } from "@/assets/layout";
-import { AssetLoading } from "@/assets/loading";
-import { HandleQueryReplace } from "@/lib/query";
 import { AssetInput } from "@/assets/input";
 import {
   CalendarArrowDown,
@@ -16,7 +14,7 @@ import {
   SearchX,
 } from "lucide-react";
 import { AssetDownload } from "@/assets/download";
-import { queryFlightType } from "../../models/model";
+import { DetailQuery, queryFlightType } from "../../models/model";
 import { FormEvent, useState } from "react";
 import { LibFormatNumberToDate } from "@/lib/format";
 
@@ -48,16 +46,16 @@ export default function SearchDetail({
   date,
   rangeDate,
   downloadFormat,
+  onQuery,
   actions,
 }: {
-  querys: queryFlightType;
+  querys: DetailQuery;
   date: string; // tanggal default (data terakhir)
   rangeDate?: number[]; // [min, max] yymmdd, batas pilihan input tanggal
   downloadFormat?: string; // key format yang tampil; kosong = tidak boleh download
+  onQuery: (params: Record<string, string | null>) => void; // muat ulang detail saja
   actions?: React.ReactNode; // tombol tambahan di samping Download (mis. Upload fixes)
 }) {
-  const [queryReplace, wait] = HandleQueryReplace();
-
   // Start & end saling menyesuaikan: start <= end dan selisih maksimal
   // MAX_DAYS hari (inklusif), tetap di dalam rentang data.
   const dataMin = rangeDate?.length ? LibFormatNumberToDate(rangeDate[0]) : "";
@@ -92,17 +90,17 @@ export default function SearchDetail({
     searchFields.forEach((key) => {
       params[key] = String(form.get(key) ?? "").trim() || null;
     });
-    queryReplace(params);
+    onQuery(params);
   };
   const functReset = () => {
     const params: Record<string, string | null> = { page_detail: null };
     searchFields.forEach((key) => (params[key] = null));
-    queryReplace(params);
+    onQuery(params);
   };
 
   // Isian pencarian: label = awalan di dalam kotak (standar toolbar)
   const field = (
-    key: keyof queryFlightType,
+    key: keyof DetailQuery & keyof queryFlightType,
     prefix: string,
     placeholder: string,
     icon: React.ReactNode,
@@ -123,7 +121,6 @@ export default function SearchDetail({
 
   return (
     <AssetLayoutScrolly className="h-fit p-1">
-      <AssetLoading show={wait} size="sm" />
       <form onSubmit={funcSearch} className="flex flex-col gap-2 p-1">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <AssetInput

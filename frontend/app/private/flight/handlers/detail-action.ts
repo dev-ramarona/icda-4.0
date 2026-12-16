@@ -3,7 +3,12 @@
 import { backendQuery, backendUpload } from "@/lib/backend";
 import { getAccessToken } from "@/lib/session";
 import { revalidatePath } from "next/cache";
-import { detailFixUploadType } from "../models/model";
+import {
+  DetailQuery,
+  detailFixUploadType,
+  pickDetailQuery,
+} from "../models/model";
+import { LoadDetail } from "./flight";
 
 // Upload perbaikan format Revenue Error / Manifest Error. save = false: preview.
 export async function ActionDetailFixUpload(
@@ -37,4 +42,11 @@ export async function ActionDetailFixUpload(
   }
   if (save) revalidatePath("/private/flight", "layout");
   return { data: res.data };
+}
+
+// Muat ulang tabel detail saja (ganti format / filter / halaman detail),
+// tanpa menjalankan ulang insight & aggregates di halaman.
+export async function ActionLoadDetail(query: DetailQuery, sub?: string) {
+  const page = sub === "REVENUE" || sub === "MANIFEST" ? sub : undefined;
+  return LoadDetail(pickDetailQuery(query), page);
 }

@@ -3,7 +3,8 @@ import { getAccessToken } from "@/lib/session";
 import {
   detailFormatsType,
   detailsType,
-  queryFlightType,
+  DetailData,
+  DetailQuery,
 } from "../models/model";
 
 // "2026-09-17" <- 260917
@@ -30,7 +31,7 @@ export async function ListDetailFormats() {
 
 // Data detail penumpang sesuai format terpilih
 export async function ListDetails(
-  querys: queryFlightType,
+  querys: DetailQuery,
   options: detailFormatsType,
 ): Promise<detailsType & { error?: string; date: string }> {
   const format =
@@ -69,4 +70,32 @@ export async function ListDetails(
   // Format dari daftar (/detail-formats) tetap dipakai: hanya daftar itu yang
   // membawa can_upload / description (respons /details tidak)
   return { ...res.data, format: { ...res.data.format, ...format }, date };
+}
+
+// Format (sesuai halaman Revenue / Manifest) + satu halaman data detail.
+// Dipakai render server pertama (FetchDetail) dan server action saat user
+// mengganti format, filter atau halaman detail. null = tidak ada format.
+export async function LoadDetail(
+  query: DetailQuery,
+  sub?: "REVENUE" | "MANIFEST",
+): Promise<DetailData | null> {
+  const all = await ListDetailFormats();
+  const options = sub
+    ? { ...all, formats: all.formats.filter((f) => f.sub === sub) }
+    : all;
+  if (options.formats.length === 0) return null;
+  const res = await ListDetails(query, options);
+  return {
+    formats: options.formats,
+    format: res.format,
+    columns: res.columns,
+    rows: res.details.data,
+    total: res.details.total,
+    date: res.date,
+    rangeDate:
+      options.first_date && options.last_date
+        ? [options.first_date, options.last_date]
+        : undefined,
+    error: res.error,
+  };
 }

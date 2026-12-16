@@ -4,7 +4,6 @@
 // deskripsi singkat dan jumlah baris di rentang tanggal yang dipilih.
 
 import { AssetGroupPicker, PickerGroup } from "@/assets/picker";
-import { HandleQueryReplace } from "@/lib/query";
 import { useEffect, useState } from "react";
 import { ActionDetailFormatCounts } from "../../handlers/counts-action";
 import { detailFormatType } from "../../models/model";
@@ -36,13 +35,16 @@ export default function DetailFormatPicker({
   value,
   dateStart,
   dateEnd,
+  pending,
+  onChange,
 }: {
   formats: detailFormatType[];
   value: string;
   dateStart: string;
   dateEnd: string;
+  pending: boolean;
+  onChange: (key: string) => void;
 }) {
-  const [replace, waiting] = HandleQueryReplace();
   const [counts, countsSet] = useState<Record<string, number> | null>(null);
   const subs = [...new Set(formats.map((f) => f.sub))];
   const range = `${dateStart}|${dateEnd}|${subs.join(",")}`;
@@ -95,8 +97,8 @@ export default function DetailFormatPicker({
       // Selalu dropdown: Revenue (3 format) dan Manifest (13) tampil sama
       inlineMax={0}
       value={value}
-      pending={waiting}
-      onChange={(key) => replace({ detail_format: key, page_detail: null })}
+      pending={pending}
+      onChange={onChange}
     />
   );
 }

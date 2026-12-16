@@ -53,3 +53,23 @@ export default function AssetLayoutGrid({
     </section>
   );
 }
+
+// Tempat bagian halaman yang masih dimuat (fallback <Suspense>): judul
+// bagian + kotak berdenyut, supaya bagian lain bisa tampil lebih dulu.
+export function AssetSkeleton({
+  label,
+  height = "h-64",
+}: {
+  label: string;
+  height?: string;
+}) {
+  return (
+    <AssetLayoutGrid label={label}>
+      <div
+        role="status"
+        aria-label={`Loading ${label.toLowerCase()}`}
+        className={`${height} w-full animate-pulse rounded-xl bg-slate-100 ring ring-white`}
+      />
+    </AssetLayoutGrid>
+  );
+}

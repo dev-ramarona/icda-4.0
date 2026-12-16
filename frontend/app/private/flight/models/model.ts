@@ -115,3 +115,39 @@ export type detailsType = {
   columns: detailColumnType[];
   details: Paged<Record<string, unknown>>;
 };
+
+// Query key milik tabel detail (juga yang ditulis ke URL tanpa memuat ulang
+// halaman, lihat ui/detail/detail.tsx)
+export const detailKeys = [
+  "detail_format",
+  "dot_start_detail",
+  "dot_end_detail",
+  "airline_detail",
+  "flight_number_detail",
+  "departure_detail",
+  "route_detail",
+  "search_detail",
+  "page_detail",
+] as const;
+export type DetailQuery = Partial<Record<(typeof detailKeys)[number], string>>;
+
+export function pickDetailQuery(querys: object): DetailQuery {
+  const out: DetailQuery = {};
+  for (const key of detailKeys) {
+    const value = (querys as Record<string, unknown>)[key];
+    if (value !== undefined && value !== null && value !== "")
+      out[key] = String(value);
+  }
+  return out;
+}
+
+export type DetailData = {
+  formats: detailFormatType[];
+  format: detailFormatType;
+  columns: detailColumnType[];
+  rows: Record<string, unknown>[];
+  total: number;
+  date: string;
+  rangeDate?: number[];
+  error?: string;
+};

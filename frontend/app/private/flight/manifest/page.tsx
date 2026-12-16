@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { AssetSkeleton } from "@/assets/layout";
 import AssetHeader from "@/assets/header";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
 import {
@@ -83,6 +85,47 @@ export default async function Page(props: {
     );
   }
 
+  return (
+    <main className="min-h-fit pb-10">
+      {header}
+      {/* Tiap bagian dimuat sendiri: detail tidak menunggu insight */}
+      <Suspense fallback={<AssetSkeleton label="Insight" height="h-96" />}>
+        <ManifestInsight
+          query={query}
+          canDownload={can(PermitFlight.manifestDetailDownload)}
+          canReview={can(PermitFlight.manifestCheckReview)}
+          canSubmit={can(PermitFlight.manifestCheckSubmit)}
+        />
+      </Suspense>
+      <section id="detail" className="scroll-mt-24">
+        <Suspense fallback={<AssetSkeleton label="Passenger detail" />}>
+          <FetchDetail
+            querys={query as queryFlightType}
+            sub="MANIFEST"
+            downloadSubs={
+              can(PermitFlight.manifestDetailDownload) ? ["MANIFEST"] : []
+            }
+          />
+        </Suspense>
+      </section>
+      {/* Ringkasan pending error proses (penanggung jawab error) */}
+      {handlesIssues(token.permitkey) && <ErrorSummary page="MNFEST" />}
+    </main>
+  );
+}
+
+// Options -> tab, periode dan insight per kasus (bagian paling lambat).
+async function ManifestInsight({
+  query,
+  canDownload,
+  canReview,
+  canSubmit,
+}: {
+  query: ManifestQuery & queryFlightType;
+  canDownload: boolean;
+  canReview: boolean;
+  canSubmit: boolean;
+}) {
   const options = await GetManifestOptions();
   const opts = options.data;
   const tabs = opts?.tabs ?? [];
@@ -111,8 +154,7 @@ export default async function Page(props: {
   }
 
   return (
-    <main className="min-h-fit pb-10">
-      {header}
+    <>
       {options.error && (
         <p className="flex h-20 items-center justify-center text-red-700">
           {options.error}
@@ -128,22 +170,11 @@ export default async function Page(props: {
           lastDate={opts.last_date}
           airlines={opts.airlines ?? []}
           departures={opts.departures ?? []}
-          canDownload={can(PermitFlight.manifestDetailDownload)}
-          canReview={can(PermitFlight.manifestCheckReview)}
-          canSubmit={can(PermitFlight.manifestCheckSubmit)}
+          canDownload={canDownload}
+          canReview={canReview}
+          canSubmit={canSubmit}
         />
       )}
-      <section id="detail" className="scroll-mt-24">
-        <FetchDetail
-          querys={query as queryFlightType}
-          sub="MANIFEST"
-          downloadSubs={
-            can(PermitFlight.manifestDetailDownload) ? ["MANIFEST"] : []
-          }
-        />
-      </section>
-      {/* Ringkasan pending error proses (penanggung jawab error) */}
-      {handlesIssues(token.permitkey) && <ErrorSummary page="MNFEST" />}
-    </main>
+    </>
   );
 }

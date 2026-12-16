@@ -18,11 +18,15 @@ export default function AssetPagination({
   limit,
   currentPage,
   queryKey,
+  onPage,
 }: {
   total: number;
   limit: number;
   currentPage: number;
   queryKey: string;
+  // Ganti halaman tanpa navigasi (pemanggil memuat datanya sendiri). Pilihan
+  // jumlah baris disembunyikan: limitnya tetap dari pemanggil.
+  onPage?: (page: number) => void;
 }) {
   // Get maximal page number to display
   const itemWidth = 200; // perkiraan lebar 1 item pagination (px)
@@ -55,7 +59,8 @@ export default function AssetPagination({
   const handlePage = (page: number) => {
     if (page < 1 || page > totalPages || page == currentPage) return;
     temporarySet(page);
-    handleQuery({ [queryKey]: page.toString() });
+    if (onPage) onPage(page);
+    else handleQuery({ [queryKey]: page.toString() });
   };
 
   return (
@@ -67,18 +72,22 @@ export default function AssetPagination({
       <div className="z-20 w-full rounded-xl bg-slate-100 p-1">
         <div className="flex w-full flex-col items-center justify-between px-3 md:flex-row">
           <div className="flex items-center gap-3">
-            <div className="whitespace-nowrap">Rows Per Page</div>
-            <AssetSelect
-              className="h-7 w-14"
-              titleHide={true}
-              queryKey="limit"
-              selectVal={["5", "10", "15", "20"]}
-              queryVal={limit.toString()}
-              needQuery={true}
-              resetQuery={{ [queryKey]: null }}
-            >
-              <ChevronDown className="w-4 text-slate-400" />
-            </AssetSelect>
+            {!onPage && (
+              <>
+                <div className="whitespace-nowrap">Rows Per Page</div>
+                <AssetSelect
+                  className="h-7 w-14"
+                  titleHide={true}
+                  queryKey="limit"
+                  selectVal={["5", "10", "15", "20"]}
+                  queryVal={limit.toString()}
+                  needQuery={true}
+                  resetQuery={{ [queryKey]: null }}
+                >
+                  <ChevronDown className="w-4 text-slate-400" />
+                </AssetSelect>
+              </>
+            )}
             <div className="whitespace-nowrap">
               {total === 0
                 ? "No data"
