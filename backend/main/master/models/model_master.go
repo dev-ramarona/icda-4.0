@@ -76,6 +76,21 @@ type Table struct {
 	OnDelete func(ctx context.Context, doc bson.M) (int64, error) `json:"-"`
 	// SyncNote menjelaskan apa yang ikut berubah setelah simpan (tampil di UI)
 	SyncNote string `json:"sync_note,omitempty"`
+	// Blank = field yang kalau kosong berarti baris perlu dilengkapi (mis.
+	// region route baru dari proses). Baris kosong tampil paling atas.
+	Blank string `json:"blank,omitempty"`
+	// Missing = data yang dicari proses tapi belum ada di tabel ini, dari
+	// Pending errors (mis. block time route + plane type).
+	Missing *Missing `json:"missing,omitempty"`
+}
+
+// Missing: error psglst_logerr (erpart, Pending) yang menunjuk ke tabel ini.
+// Keys = field error yang sama dengan field key tabel; Value = field tabel
+// yang harus terisi (> 0 / tidak kosong) supaya dianggap sudah lengkap.
+type Missing struct {
+	Erpart string   `json:"erpart"`
+	Keys   []string `json:"keys"`
+	Value  string   `json:"-"`
 }
 
 // Tabel untuk frontend + hak akses user

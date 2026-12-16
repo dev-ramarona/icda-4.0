@@ -1,3 +1,4 @@
+import { AssetSectionLoader } from "./loading";
 // Layout scroolable
 export function AssetLayoutFix({
   children,
@@ -66,10 +67,13 @@ export function AssetSkeleton({
   return (
     <AssetLayoutGrid label={label}>
       <div
-        role="status"
-        aria-label={`Loading ${label.toLowerCase()}`}
-        className={`${height} w-full animate-pulse rounded-xl bg-slate-100 ring ring-white`}
-      />
+        className={`${height} relative flex w-full items-center justify-center rounded-xl bg-slate-100 ring ring-white`}
+      >
+        <div className="absolute inset-0 animate-pulse rounded-xl bg-slate-200/50" />
+        <div className="relative">
+          <AssetSectionLoader text={`Loading ${label.toLowerCase()}…`} />
+        </div>
+      </div>
     </AssetLayoutGrid>
   );
 }

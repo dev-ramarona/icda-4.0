@@ -122,10 +122,15 @@ func Data(c *gin.Context) {
 			project = append(project, bson.E{Key: f.Key, Value: 1})
 		}
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: find}},
-		{{Key: "$sort", Value: dataSort(t)}},
+	pipeline := mongo.Pipeline{{{Key: "$match", Value: find}}}
+	sort := dataSort(t)
+	if t.Blank != "" {
+		// Baris yang perlu dilengkapi (field Blank kosong) paling atas
+		pipeline = append(pipeline, bson.D{{Key: "$addFields", Value: bson.M{"_blank": bson.M{"$cond": bson.A{
+			bson.M{"$in": bson.A{bson.M{"$ifNull": bson.A{"$" + t.Blank, ""}}, bson.A{"", 0}}}, 0, 1}}}}})
+		sort = append(bson.D{{Key: "_blank", Value: 1}}, sort...)
 	}
+	pipeline = append(pipeline, bson.D{{Key: "$sort", Value: sort}})
 	after := mongo.Pipeline{{{Key: "$project", Value: project}}}
 	res, err := handlerPublic.GetPagedataThen[bson.M](t.Collection, pipeline, after, page, limit)
 	if err != nil && !errors.Is(err, handlerPublic.ErrNotFound) {
@@ -133,8 +138,20 @@ func Data(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mengambil data"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"sub": t.Sub, "data": res.Data, "total": res.Total})
+	out := gin.H{"sub": t.Sub, "data": res.Data, "total": res.Total}
+	if t.Blank != "" {
+		// Jumlah semua baris kosong (tanpa filter search), untuk chip di atas tabel
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+		defer cancel()
+		if n, err := collection(t).CountDocuments(ctx, bson.M{t.Blank: blankValues()}); err == nil {
+			out["blank"] = n
+		}
+	}
+	c.JSON(http.StatusOK, out)
 }
+
+// Nilai field Blank yang berarti belum diisi (null juga cocok untuk field yang tidak ada)
+func blankValues() bson.M { return bson.M{"$in": bson.A{"", nil, 0}} }
 
 func dataSort(t modelMaster.Table) bson.D {
 	return append(slices.Clone(t.Sort), bson.E{Key: "_id", Value: 1})
@@ -199,6 +216,16 @@ func dataQuery(c *gin.Context) (modelMaster.Table, bson.M, bool) {
 			or = append(or, bson.M{f: re})
 		}
 		find["$or"] = or
+	}
+	// eq_<field> = nilai persis field key (link dari Pending errors ke satu baris)
+	for _, f := range t.Fields {
+		if v := strings.TrimSpace(c.Query("eq_" + f.Key)); f.IsKey && f.Type == modelMaster.TypeString && v != "" {
+			find[f.Key] = v
+		}
+	}
+	// blank=1 = hanya baris yang perlu dilengkapi
+	if t.Blank != "" && c.Query("blank") == "1" {
+		find[t.Blank] = blankValues()
 	}
 	if t.DateField != "" {
 		rng := bson.M{}

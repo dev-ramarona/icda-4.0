@@ -150,6 +150,7 @@ func main() {
 	{
 		master.GET("/tables", handlerMaster.Tables)
 		master.GET("/data/:sub", audit("VIEW", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:VIEW", "sub"), handlerMaster.Data)
+		master.GET("/missing/:sub", handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:VIEW", "sub"), handlerMaster.Missing)
 		master.POST("/create/:sub", audit("CREATE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:CREATE", "sub"), handlerMaster.Create)
 		master.PATCH("/update/:sub", audit("UPDATE", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:UPDATE", "sub"), handlerMaster.Update)
 		master.GET("/download/:sub", audit("DOWNLOAD", "MASTER", ":sub", "DATA"), handlerPublic.RequirePermitParam("PMT:MASTER:%s:DATA:DOWNLOAD", "sub"), handlerMaster.Download)

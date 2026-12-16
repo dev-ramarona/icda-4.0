@@ -97,3 +97,53 @@ export function AssetBusy({
     </>
   );
 }
+
+// Indikator loading milik satu bagian halaman: titik animasi + teks di
+// bagian itu sendiri (bukan di tengah layar), supaya jelas bagian mana
+// yang sedang jalan. Dipakai skeleton <Suspense> dan muat ulang per bagian.
+export function AssetSectionLoader({ text }: { text: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex flex-col items-center gap-1 select-none"
+    >
+      <div className="flex scale-75 items-center gap-2">
+        <Dots />
+      </div>
+      <span className="text-xs font-semibold text-slate-600">{text}</span>
+    </div>
+  );
+}
+
+// Bagian yang sedang dimuat ulang: isi diredupkan + tidak bisa diklik,
+// loader tampil di atas bagian itu (dekat atas, tetap terlihat walau
+// tabelnya panjang).
+export function AssetSectionBusy({
+  busy,
+  text = "Loading…",
+  children,
+  className = "",
+}: {
+  busy: boolean;
+  text?: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className="relative" aria-busy={busy}>
+      <div
+        className={`duration-200 ${busy ? "pointer-events-none opacity-50 blur-[1px] select-none" : ""} ${className}`}
+      >
+        {children}
+      </div>
+      {busy && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex justify-center pt-10">
+          <div className="sticky top-1/3 h-fit">
+            <AssetSectionLoader text={text} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

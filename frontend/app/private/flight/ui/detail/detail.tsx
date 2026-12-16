@@ -2,7 +2,7 @@
 
 import AssetLayoutGrid from "@/assets/layout";
 import AssetPagination from "@/assets/pagination";
-import { AssetBusy } from "@/assets/loading";
+import { AssetSectionBusy } from "@/assets/loading";
 import { DetailData, DetailQuery } from "../../models/model";
 import { ActionLoadDetail } from "../../handlers/detail-action";
 import TableDetail from "./table";
@@ -137,7 +137,11 @@ export default function Detail({
           onClose={() => fixOpenSet(false)}
         />
       )}
-      <AssetBusy busy={pending} className="flex flex-col gap-3">
+      <AssetSectionBusy
+        busy={pending}
+        text="Loading passengers…"
+        className="flex flex-col gap-3"
+      >
         <TableDetail
           columns={data.columns}
           rows={data.rows}
@@ -152,7 +156,7 @@ export default function Detail({
           queryKey="page_detail"
           onPage={(page) => go({ page_detail: String(page) })}
         />
-      </AssetBusy>
+      </AssetSectionBusy>
     </AssetLayoutGrid>
   );
 }

@@ -43,6 +43,7 @@ import {
 
 export default function PsglstView({
   canRun,
+  masterSubs,
   date,
   allDates,
   erpart,
@@ -58,6 +59,7 @@ export default function PsglstView({
   error,
 }: {
   canRun: boolean;
+  masterSubs: string[]; // tabel master yang boleh diisi user
   date: string;
   allDates: boolean; // Pending errors semua tanggal
   erpart: string; // filter jenis error ("" = semua)
@@ -430,6 +432,7 @@ export default function PsglstView({
       {/* Error log */}
       <ErrorsPanel
         canRun={canRun}
+        masterSubs={masterSubs}
         divisions={divisions}
         config={config}
         running={running}

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getAccessToken, verifyAccessToken } from "@/lib/session";
-import { LibHasPermit, PermitProcess } from "@/lib/permit";
+import { LibHasPermit, PermitMaster, PermitProcess } from "@/lib/permit";
 import {
   GetMnfsmrStatus,
   GetPsglstActlog,
@@ -53,9 +53,19 @@ export default async function Page(props: {
     actlog.error ||
     summary.error;
 
+  // Tabel master yang boleh diisi / diubah user (tombol Master di Pending errors)
+  const masterSubs = ["REGION", "BLOCKTIME", "FLIGHTHOUR"].filter((sub) =>
+    LibHasPermit(
+      token.permitkey,
+      PermitMaster.create(sub),
+      PermitMaster.update(sub),
+    ),
+  );
+
   return (
     <PsglstView
       canRun={canRun}
+      masterSubs={masterSubs}
       date={iso}
       allDates={allDates}
       erpart={erpart}

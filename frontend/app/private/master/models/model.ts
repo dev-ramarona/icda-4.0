@@ -5,6 +5,17 @@ export type queryMasterType = {
   date_end: string;
   page: number;
   limit: number;
+  blank?: string; // "1" = hanya baris yang perlu dilengkapi (table.blank)
+  eq?: Record<string, string>; // nilai persis field key (link dari Pending errors)
+};
+
+// Data yang dicari proses tapi belum lengkap di master (dari Pending errors)
+export type masterMissingType = {
+  values: Record<string, string>; // field key, mis. routfl + plntyp
+  count: number; // jumlah pending error
+  first: number; // yymmdd
+  last: number; // yymmdd
+  exists: boolean; // baris ada tapi nilainya kosong
 };
 
 // Definisi kolom dari backend (handler_master_table.go)
@@ -39,6 +50,8 @@ export type masterTableType = {
   can_upload?: boolean; // upload: tabel upload + permit CREATE dan UPDATE
   can_delete?: boolean; // hapus: tabel delete + permit UPDATE
   sync_note?: string; // apa yang ikut berubah setelah simpan (mis. Join Flight)
+  blank?: string; // field yang kosong = baris perlu dilengkapi (tampil paling atas)
+  missing?: { erpart: string; keys: string[] }; // daftar Missing from master
 };
 
 // Hasil upload CSV master (preview / simpan)

@@ -8,12 +8,16 @@
 //                (block time, flight hour, region)
 //   Ignore       tandai diabaikan
 // Tombol hanya aktif untuk error yang cocok; sisanya dilewati backend dengan alasan.
+//   Master       buka tabel master yang perlu dilengkapi (Region, Block Time,
+//                Flight Hour) dengan form baris itu langsung terbuka
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   CheckCheck,
   Clock,
+  Database,
   DatabaseZap,
   EyeOff,
   LucideIcon,
@@ -95,11 +99,52 @@ function actionsOf(r: PsglstErrlog): FixAction[] {
   }
 }
 
+// Error yang diperbaiki di master: tabel tujuan + key baris (form Edit kalau
+// barisnya ada, Create terisi key kalau belum ada)
+function masterOf(
+  r: PsglstErrlog,
+): { sub: string; label: string; eq: Record<string, string> } | null {
+  switch (r.erpart) {
+    case "provnc":
+      return r.routfl
+        ? { sub: "REGION", label: "Region", eq: { routfl: r.routfl } }
+        : null;
+    case "blockt":
+    case "blockc":
+      return r.routfl
+        ? {
+            sub: "BLOCKTIME",
+            label: "Block time",
+            eq: { routfl: r.routfl, plntyp: r.plntyp ?? "" },
+          }
+        : null;
+    case "flhour":
+      return r.routfl && r.flnbfl
+        ? {
+            sub: "FLIGHTHOUR",
+            label: "Flight hour",
+            eq: { airlfl: r.airlfl, flnbfl: r.flnbfl, routfl: r.routfl },
+          }
+        : null;
+  }
+  return null;
+}
+
+function masterHref(r: PsglstErrlog, sub: string, eq: Record<string, string>) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(eq)) if (v) q.set(`eq_${k}`, v);
+  q.set("open", "1");
+  q.set("from", "errors");
+  q.set("ep", r.erpart);
+  return `/private/master/${sub.toLowerCase()}?${q}`;
+}
+
 const flightOf = (r: PsglstErrlog) =>
   r.flnbfl ? `${r.airlfl}${r.flnbfl}` : r.airlfl || "-";
 
 export default function ErrorsPanel({
   canRun,
+  masterSubs,
   divisions,
   config,
   running,
@@ -113,6 +158,7 @@ export default function ErrorsPanel({
   onJob,
 }: {
   canRun: boolean;
+  masterSubs: string[];
   divisions: string[] | null;
   config: PsglstConfig;
   running: boolean;
@@ -266,7 +312,7 @@ export default function ErrorsPanel({
           .join(" · ") || "-",
     },
     { key: "timeup", title: "Logged", render: (r) => fmtTimeup(r.timeup) },
-    ...(canAct
+    ...(canAct || masterSubs.length > 0
       ? [
           {
             key: "act",
@@ -274,24 +320,39 @@ export default function ErrorsPanel({
             sortable: false,
             render: (r: PsglstErrlog) => (
               <div className="flex gap-1.5">
-                {actionsOf(r).map((a) => {
-                  const A = ACTIONS[a];
+                {canAct &&
+                  actionsOf(r).map((a) => {
+                    const A = ACTIONS[a];
+                    return (
+                      <button
+                        key={a}
+                        type="button"
+                        title={why(r, a)}
+                        disabled={!can(r, a) || !!busy}
+                        onClick={() => onRow(r, a)}
+                        className={`${BTN_SMALL} bg-white ${A.tone}`}
+                      >
+                        <A.icon
+                          className={`h-3.5 w-3.5 ${busy === r.prmkey ? "animate-spin" : ""}`}
+                        />
+                        {A.label}
+                      </button>
+                    );
+                  })}
+                {(() => {
+                  const m = masterOf(r);
+                  if (!m || !masterSubs.includes(m.sub)) return null;
                   return (
-                    <button
-                      key={a}
-                      type="button"
-                      title={why(r, a)}
-                      disabled={!can(r, a) || !!busy}
-                      onClick={() => onRow(r, a)}
-                      className={`${BTN_SMALL} bg-white ${A.tone}`}
+                    <Link
+                      href={masterHref(r, m.sub, m.eq)}
+                      title={`Open master ${m.label} for ${Object.values(m.eq).filter(Boolean).join(" ")}, then come back and Recheck`}
+                      className={`${BTN_SMALL} bg-white text-amber-800 ring-amber-200 hover:bg-amber-50`}
                     >
-                      <A.icon
-                        className={`h-3.5 w-3.5 ${busy === r.prmkey ? "animate-spin" : ""}`}
-                      />
-                      {A.label}
-                    </button>
+                      <Database className="h-3.5 w-3.5" />
+                      {m.label}
+                    </Link>
                   );
-                })}
+                })()}
               </div>
             ),
           } as DataColumn<PsglstErrlog>,

@@ -106,6 +106,26 @@ Endpoint: `GET /icda/v1/flight/issues/summary` (jumlah per erpart + divisi), `GE
 `?datefl=&erpart=&erdvsn=` (+ `parts`, `divisions`), `GET /process/psglst/errlog/download`, `POST /flight/issues/fix {prmkeys, action}`
 (`POST /flight/issues/run` lama tetap ada, tidak dipakai halaman).
 
+### Link ke master
+
+Error yang diperbaiki di master punya tombol **Master** per baris (hanya kalau role boleh create/update tabel itu):
+
+| Error | Tabel | Form yang terbuka |
+|---|---|---|
+| Region missing | Region | Edit route itu (proses sudah menambah route dengan region kosong) |
+| Block time missing, Flight hour ≠ block time | Block Time | Edit route + plane type; Create terisi key-nya kalau belum ada |
+| Flight hour missing | Flight Hour | Edit / Create airline + flight + route |
+
+URL: `/private/master/<tabel>?eq_<field>=<nilai>&open=1&from=errors&ep=<erpart>`. `eq_*` = filter persis field key
+(`GET /master/data/:sub?eq_routfl=...`), `open=1` dibuang dari URL setelah form terbuka, `from=errors` menampilkan tombol
+**Back to pending errors** (lalu **Recheck**). Plane type kosong (seat config kosong) tidak ikut dicocokkan, sama dengan proses.
+
+Di halaman master:
+- **Region** (`Blank: "provnc"`): baris tanpa region paling atas + kuning, jumlahnya di atas tabel, filter `blank=1`.
+- **Block Time / Flight Hour** (`Missing`): kotak **Missing from master** = kelompok key dari Pending errors
+  (`blockt` / `flhour`) yang di master belum ada / nilainya 0, dengan tombol Create / Edit.
+  Endpoint `GET /master/missing/:sub` (permit VIEW). Yang sudah lengkap di master tidak tampil (tinggal Recheck).
+
 ## Nilai manual menang + cadangan
 
 Di psgdtl: `mnlval` = nilai manual per field (+ status CLEAR), `mnlbkp` = nilai sebelum diperbaiki. Setelah proses

@@ -142,7 +142,8 @@ var tables = []modelMaster.Table{
 			with(text("Source", "Source"), edit, upper, maxLen(20), hint("e.g REV 8")),
 		},
 		Search: []string{"prmkey", "routfl", "plntyp"}, Sort: bson.D{{Key: "prmkey", Value: 1}},
-		Prmkey: func(d bson.M) string { return str(d["routfl"]) + "-" + str(d["plntyp"]) },
+		Prmkey:  func(d bson.M) string { return str(d["routfl"]) + "-" + str(d["plntyp"]) },
+		Missing: &modelMaster.Missing{Erpart: "blockt", Keys: []string{"routfl", "plntyp"}, Value: "blockt"},
 	},
 	{
 		Sub: "CHARTER", Title: "Charter", Collection: "apndix_chrter",
@@ -265,6 +266,8 @@ var tables = []modelMaster.Table{
 		},
 		Search: []string{"routfl", "provnc"}, Sort: bson.D{{Key: "routfl", Value: 1}},
 		Updtby: true,
+		// Route baru dari proses masuk dengan region kosong (error "Region missing")
+		Blank: "provnc",
 	},
 	{
 		Sub: "SEATASSIGN", Title: "Seat Assignment", Collection: "apndix_seatsa",
@@ -320,7 +323,8 @@ var tables = []modelMaster.Table{
 			fDatend, fHstory, fUpdtby,
 		},
 		Search: []string{"prmkey", "routfl"}, Sort: bson.D{{Key: "prmkey", Value: 1}},
-		Prmkey: func(d bson.M) string { return str(d["airlfl"]) + str(d["flnbfl"]) + str(d["routfl"]) },
+		Prmkey:  func(d bson.M) string { return str(d["airlfl"]) + str(d["flnbfl"]) + str(d["routfl"]) },
+		Missing: &modelMaster.Missing{Erpart: "flhour", Keys: []string{"airlfl", "flnbfl", "routfl"}, Value: "flhour"},
 		Derive: func(d bson.M, create bool) {
 			if h, ok := hourOf(str(d["fmhour"])); ok {
 				d["floath"] = h
