@@ -1,7 +1,7 @@
 // Skala sumbu chart dua sumbu (seperti Excel / Google Sheets):
 // - ruang 10% di atas & bawah data, ujung dibulatkan ke kelipatan 1/2/2.5/5;
-// - rentang minimal 10% dari nilai terbesar, supaya data yang hampir datar
-//   tidak tampak melonjak;
+// - rentang minimal 40% dari nilai terbesar, supaya data yang hampir datar
+//   tidak tampak melonjak (MIN_SPAN);
 // - data positif semua: tidak dari 0 kecuali perlu, tidak pernah di bawah 0;
 //   persen maks 100% kalau datanya tidak lewat 100%;
 // - kiri & kanan memakai jumlah garis bantu yang sama, jadi garisnya menyatu;
@@ -14,6 +14,9 @@ type Fit = { start: number; step: number };
 // Satuan hitungan (orang, flight): jarak garis minimal 1
 const COUNT_UNITS = ["flight", "people"];
 const EPS = 1e-9;
+// Rentang sumbu minimal = 40% dari nilai terbesar: perubahan kecil tidak
+// tampak seperti lonjakan (10% terlalu "spike", 60% terlalu datar)
+const MIN_SPAN = 0.4;
 
 const clean = (v: number) => Number(v.toPrecision(12));
 
@@ -34,7 +37,7 @@ function padded({ values, unit }: AxisInput) {
   const rawMax = Math.max(...values);
   let mn = rawMin;
   let mx = rawMax;
-  const minSpan = Math.max(Math.abs(mn), Math.abs(mx)) * 0.1 || 1;
+  const minSpan = Math.max(Math.abs(mn), Math.abs(mx)) * MIN_SPAN || 1;
   if (mx - mn < minSpan) {
     const grow = (minSpan - (mx - mn)) / 2;
     mn -= grow;

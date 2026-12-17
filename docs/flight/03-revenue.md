@@ -72,7 +72,7 @@ Metrik yang tersedia, dengan satuan dalam kurung:
 
 **Skala sumbu** (`ui/revenue/axis.ts`, seperti Excel / Google Sheets):
 - ruang 10% di atas dan bawah data, ujung dibulatkan ke kelipatan 1 / 2 / 2.5 / 5 (persen: 1 / 2 / 5);
-- rentang minimal 10% dari nilai terbesar, supaya data yang hampir datar tidak tampak melonjak;
+- rentang minimal 40% dari nilai terbesar (10% terlalu "spike"), supaya perubahan kecil tidak tampak melonjak;
 - data positif semua: sumbu tidak dari 0 (kecuali perlu) dan tidak pernah di bawah 0; persen maks 100%;
 - kiri dan kanan memakai jumlah garis bantu yang sama (4–6), jadi tiap garis horizontal punya angka di kiri dan kanan;
 - ada nilai minus: kedua sumbu memuat 0 dan garis 0 kiri-kanan sejajar;
