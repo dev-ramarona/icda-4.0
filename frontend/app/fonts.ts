@@ -1,10 +1,9 @@
-import {
-  Geist,
-  Geist_Mono,
-  Inter,
-  Poppins,
-  Roboto_Mono,
-} from "next/font/google";
+import { Geist, Geist_Mono, Poppins } from "next/font/google";
+
+// Hanya font yang dipakai (app/layout.tsx). Font Google diunduh saat build:
+// jangan menambah font yang tidak dipakai, karena tiap font ikut diunduh dan
+// bisa menggagalkan build di server (mis. Roboto Mono: URL /l/font?kit=…
+// tidak bisa diproses Turbopack).
 
 export const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -19,17 +18,5 @@ export const geistMono = Geist_Mono({
 export const poppins = Poppins({
   weight: ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
   variable: "--font-poppins",
-  subsets: ["latin"],
-});
-
-export const inter = Inter({
-  weight: ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
-  variable: "--font-inter",
-  subsets: ["latin"],
-});
-
-export const robotomono = Roboto_Mono({
-  weight: ["400", "700"],
-  variable: "--font-roboto-mono",
   subsets: ["latin"],
 });
