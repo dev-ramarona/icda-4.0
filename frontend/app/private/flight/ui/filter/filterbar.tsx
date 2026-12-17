@@ -1,6 +1,6 @@
 "use client";
 
-import { AssetField, FIELD_TEXT } from "@/assets/field";
+import { AssetMultiSelect } from "@/assets/dropdown";
 // Filter bar flight (sticky), dipakai Revenue, Cargo dan Manifest:
 // airline (multi, double-click = hanya ini), region (opsional), origin,
 // reset, periode (opsional) dan tanggal ‹ › dalam batas data. Langsung
@@ -175,7 +175,7 @@ export default function FlightFilterBar({
       </div>
       <div className="flex items-center gap-2">
         {showRegion && (
-          <MultiSelect
+          <AssetMultiSelect
             label="Region"
             icon={<MapPin />}
             allLabel="All regions"
@@ -185,7 +185,7 @@ export default function FlightFilterBar({
             onChange={(rg) => update({ rg })}
           />
         )}
-        <MultiSelect
+        <AssetMultiSelect
           label="Origin"
           icon={<PlaneTakeoff />}
           allLabel="All origins"
@@ -197,7 +197,7 @@ export default function FlightFilterBar({
           <button
             type="button"
             onClick={() => update({ al: [], rg: [], og: [] })}
-            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-500 ring ring-slate-200 duration-200 hover:bg-slate-50 md:px-0"
+            className="flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-slate-500 ring ring-slate-200 duration-200 hover:bg-slate-50 md:w-9 md:px-0"
             aria-label="Reset airline, region and origin filters"
             title="Reset filters"
           >
@@ -330,123 +330,3 @@ const chip = (active: boolean) =>
   `flex shrink-0 cursor-pointer items-center rounded-md px-2.5 text-xs font-semibold whitespace-nowrap duration-200 focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:outline-none ${
     active ? "bg-sky-800 text-white" : "text-slate-600 hover:bg-slate-100"
   }`;
-
-// Popover multi-select dengan kotak cari, "All", dan "Only" per baris
-function MultiSelect({
-  label,
-  allLabel,
-  values,
-  selected,
-  display = (v) => v,
-  onChange,
-  icon,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  allLabel: string;
-  values: string[];
-  selected: string[];
-  display?: (v: string) => string;
-  onChange: (v: string[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-
-  const shown = values.filter((v) =>
-    display(v).toLowerCase().includes(search.toLowerCase()),
-  );
-  return (
-    // Mobile: popover selebar filter bar (posisi relatif ke bar, bukan
-    // tombol), jadi tidak keluar layar
-    <div className="md:relative" ref={ref}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ring duration-200 ${
-          selected.length
-            ? "bg-sky-50 text-sky-900 ring-sky-300"
-            : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50"
-        }`}
-      >
-        <span className="flex h-4 w-4 shrink-0 text-slate-400 [&_svg]:h-4 [&_svg]:w-4">
-          {icon}
-        </span>
-        {label}
-        {selected.length > 0 && ` (${selected.length})`}
-        <ChevronDown
-          className={`h-3.5 w-3.5 duration-200 ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-      {open && (
-        <div className="absolute inset-x-2 z-30 mt-1 rounded-xl bg-white p-2 shadow-lg ring-1 ring-slate-200 md:inset-x-auto md:left-0 md:w-72">
-          <AssetField kind="search">
-            <input
-              autoFocus
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={`Search ${label.toLowerCase()}...`}
-              className={FIELD_TEXT}
-            />
-          </AssetField>
-          <button
-            type="button"
-            onClick={() => onChange([])}
-            className={`mt-1 w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-sm ${selected.length === 0 ? "bg-sky-50 font-semibold text-sky-800" : "text-slate-600 hover:bg-slate-50"}`}
-          >
-            {allLabel}
-          </button>
-          <ul className="max-h-64 overflow-auto">
-            {shown.map((v) => (
-              <li
-                key={v}
-                className={`group flex items-center justify-between rounded-md px-2 hover:bg-slate-50 ${selected.includes(v) ? "bg-sky-50/60" : ""}`}
-              >
-                <label className="flex flex-1 cursor-pointer items-center gap-2 py-2 text-sm text-slate-700 md:py-1.5">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(v)}
-                    onChange={() =>
-                      onChange(
-                        selected.includes(v)
-                          ? selected.filter((x) => x !== v)
-                          : [...selected, v],
-                      )
-                    }
-                  />
-                  {display(v)}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => onChange([v])}
-                  className="cursor-pointer py-1.5 pl-2 text-[0.6875rem] font-semibold text-sky-800 focus:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
-                  aria-label={`Show only ${display(v)}`}
-                >
-                  Only this
-                </button>
-              </li>
-            ))}
-            {shown.length === 0 && (
-              <li className="px-2 py-2 text-sm text-slate-400">No match</li>
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}

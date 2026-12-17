@@ -3,7 +3,7 @@
 import AssetLayoutGrid from "@/assets/layout";
 import AssetPagination from "@/assets/pagination";
 import { AssetSectionBusy } from "@/assets/loading";
-import { DetailData, DetailQuery } from "../../models/model";
+import { DetailData, DetailQuery, detailPageParams } from "../../models/model";
 import { ActionLoadDetail } from "../../handlers/detail-action";
 import TableDetail from "./table";
 import SearchDetail from "./search";
@@ -108,6 +108,7 @@ export default function Detail({
           value={format.key}
           dateStart={date}
           dateEnd={q.dot_end_detail || date}
+          page={detailPageParams(q)}
           pending={pending}
           onChange={(key) => go({ detail_format: key, page_detail: null })}
         />

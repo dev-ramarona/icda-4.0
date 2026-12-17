@@ -27,6 +27,7 @@ export type RevenueQuery = {
 export type RevenueOptions = {
   min: number; // yymmdd
   max: number;
+  ready?: number; // tanggal terakhir yang data Join Flight-nya sudah masuk (default)
   airlines: string[];
   departures: string[];
   regions: string[];
@@ -52,7 +53,18 @@ export type RevenueMetric = {
   awb: number;
   pieces: number;
   cargo_flights: number; // penerbangan berkargo
+  joined?: boolean; // history per hari: data Join Flight tanggal ini sudah masuk
 };
+
+// Trend weekly / monthly (key = yymmdd awal minggu / bulan)
+export type TrendBucket = RevenueMetric & {
+  from: number; // hari pertama yang dihitung
+  to: number; // hari terakhir yang dihitung
+  days: number; // hari kalender from..to
+  ready: number; // hari yang dijumlahkan (join sudah masuk)
+  partial: boolean; // minggu / bulan belum penuh
+};
+export type TrendPeriod = "week" | "month";
 
 // Insight halaman Cargo: bentuk sama dengan Revenue, tanpa prime time
 export type CargoInsight = Omit<
@@ -74,7 +86,8 @@ export type RevenueInsight = {
   baseline: RevenueMetric; // JUMLAH hari baseline (bagi baseline_days)
   baseline_from: number;
   baseline_to: number;
-  baseline_days: number;
+  baseline_days: number; // hari baseline yang data join-nya sudah masuk
+  date_joined?: boolean; // data Join Flight tanggal dipilih sudah masuk
   hours: RevenueMetric[]; // key "0".."23"
   slots: RevenueMetric[]; // key "Mon|Morning"
   prime_from: number;

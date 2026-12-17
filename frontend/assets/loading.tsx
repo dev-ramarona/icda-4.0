@@ -2,8 +2,8 @@
 
 // Skala lapisan (z-index) seluruh web, dari bawah ke atas:
 //   konten / kolom tabel sticky  0-10
-//   bar filter sticky            20   (AssetStickyBar)
-//   popover / dropdown           30
+//   popover / dropdown, loader section 30
+//   bar filter sticky            35   (AssetStickyBar, di atas semua isi)
 //   pil header saat scroll       40
 //   loader halaman               45   (AssetLoading, dirender ke <body>)
 //   navbar                       50

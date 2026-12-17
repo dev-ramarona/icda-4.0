@@ -1,6 +1,6 @@
 "use client";
 
-import { AssetLayoutScrolly } from "@/assets/layout";
+import { AssetLayoutBar } from "@/assets/layout";
 import { AssetInput } from "@/assets/input";
 import {
   CalendarArrowDown,
@@ -14,7 +14,11 @@ import {
   SearchX,
 } from "lucide-react";
 import { AssetDownload } from "@/assets/download";
-import { DetailQuery, queryFlightType } from "../../models/model";
+import {
+  DetailQuery,
+  detailPageParams,
+  queryFlightType,
+} from "../../models/model";
 import { FormEvent, useState } from "react";
 import { LibFormatNumberToDate } from "@/lib/format";
 
@@ -120,7 +124,7 @@ export default function SearchDetail({
   );
 
   return (
-    <AssetLayoutScrolly className="h-fit p-1">
+    <AssetLayoutBar>
       <form onSubmit={funcSearch} className="flex flex-col gap-2 p-1">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <AssetInput
@@ -200,12 +204,26 @@ export default function SearchDetail({
                 departure: querys.departure_detail,
                 route: querys.route_detail,
                 search: querys.search_detail,
+                ...detailPageParams(querys),
               }}
             />
           )}
           {actions}
         </div>
+        {/* Filter bar halaman (airline / region / origin) ikut berlaku */}
+        {(querys.al || querys.rg || querys.og) && (
+          <p className="text-center text-[0.6875rem] text-slate-500">
+            Also filtered by the bar above:{" "}
+            {[
+              querys.al && `Airline ${querys.al.split(",").join(", ")}`,
+              querys.rg && `Region ${querys.rg.split(",").join(", ")}`,
+              querys.og && `Origin ${querys.og.split(",").join(", ")}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       </form>
-    </AssetLayoutScrolly>
+    </AssetLayoutBar>
   );
 }

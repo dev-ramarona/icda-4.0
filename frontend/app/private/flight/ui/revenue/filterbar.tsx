@@ -29,7 +29,8 @@ export default function FilterBar({
       region={region}
       origin={origin}
       pending={pending}
-      onApply={(p) => go({ ...p, pg: null })}
+      // Detail penumpang ikut filter ini: kembali ke halaman 1 juga
+      onApply={(p) => go({ ...p, pg: null, page_detail: null })}
     />
   );
 }

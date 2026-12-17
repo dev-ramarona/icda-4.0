@@ -35,6 +35,24 @@ export function AssetLayoutScrolly({
   );
 }
 
+// Kotak toolbar / filter: tampilan sama dengan AssetLayoutScrolly tapi TANPA
+// overflow, supaya dropdown & popover di dalamnya tidak terpotong.
+export function AssetLayoutBar({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`relative z-10 h-fit w-full rounded-xl bg-slate-100 p-1 ring ring-white ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 // Layout grid
 export default function AssetLayoutGrid({
   children,

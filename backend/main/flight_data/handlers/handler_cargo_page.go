@@ -113,6 +113,8 @@ func CargoOptions(c *gin.Context) {
 		resp["regions"] = ids(out[0].Regions)
 		if len(out[0].Dates) > 0 {
 			resp["min"], resp["max"] = out[0].Dates[0].Min, out[0].Dates[0].Max
+			// Tanggal default: data Join Flight sudah masuk
+			resp["ready"] = readyDate(out[0].Dates[0].Min, out[0].Dates[0].Max)
 		}
 	}
 	c.JSON(http.StatusOK, resp)
@@ -298,17 +300,20 @@ func CargoInsight(c *gin.Context) {
 		b, _ := toNumber(history[j].Key)
 		return a < b
 	})
+	// Hanya hari yang data join-nya sudah masuk (lihat handler_flight_join.go)
 	from, to := yymmddOf(baseFrom), yymmddOf(baseTo)
+	joined := joinedCheck(date)
 	baseline := revMetric{}
-	for _, h := range history {
-		d, _ := toNumber(h.Key)
-		if int32(d) >= from && int32(d) <= to {
-			baseline.add(h)
+	for i := range history {
+		d, _ := toNumber(history[i].Key)
+		history[i].Joined = joined(int32(d))
+		if int32(d) >= from && int32(d) <= to && history[i].Joined {
+			baseline.add(history[i])
 		}
 	}
 	baselineDays := 0
 	if !baseTo.Before(baseFrom) {
-		baselineDays = int(baseTo.Sub(baseFrom).Hours()/24) + 1
+		baselineDays = countJoined(baseFrom, baseTo, joined)
 	}
 
 	summary := revMetric{Key: date}
@@ -318,6 +323,7 @@ func CargoInsight(c *gin.Context) {
 		"history": history, "history_from": yymmddOf(histFrom),
 		"baseline":      baseline,
 		"baseline_from": from, "baseline_to": to, "baseline_days": baselineDays,
+		"date_joined": joined(date),
 	}
 	var fd flightDay
 	if len(fDay) > 0 {

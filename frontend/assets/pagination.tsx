@@ -1,9 +1,7 @@
 "use client";
 
 import { HandleQueryReplace, LibPageArray } from "@/lib/query";
-import { AssetSelect } from "./input";
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -12,6 +10,9 @@ import {
 import AssetButton from "./button";
 import { useEffect, useRef, useState } from "react";
 import { AssetLoading } from "./loading";
+import { AssetDropdown } from "./dropdown";
+
+const nf = new Intl.NumberFormat("en-US");
 
 export default function AssetPagination({
   total,
@@ -69,29 +70,29 @@ export default function AssetPagination({
       ref={divRef}
     >
       <AssetLoading show={waiting} size="sm" />
-      <div className="z-20 w-full rounded-xl bg-slate-100 p-1">
+      <div className="z-10 w-full rounded-xl bg-slate-100 p-1">
         <div className="flex w-full flex-col items-center justify-between px-3 md:flex-row">
           <div className="flex items-center gap-3">
             {!onPage && (
               <>
-                <div className="whitespace-nowrap">Rows Per Page</div>
-                <AssetSelect
-                  className="h-7 w-14"
-                  titleHide={true}
-                  queryKey="limit"
-                  selectVal={["5", "10", "15", "20"]}
-                  queryVal={limit.toString()}
-                  needQuery={true}
-                  resetQuery={{ [queryKey]: null }}
-                >
-                  <ChevronDown className="w-4 text-slate-400" />
-                </AssetSelect>
+                {/* Dropdown bersama (sama dengan filter Region), setinggi
+                    tombol halaman, membuka ke atas (pagination di bawah) */}
+                <AssetDropdown
+                  label="Rows"
+                  size="sm"
+                  up
+                  value={String(limit)}
+                  options={[...new Set([5, 10, 15, 20, limit])]
+                    .sort((x, y) => x - y)
+                    .map((n): [string, string] => [String(n), String(n)])}
+                  onChange={(v) => handleQuery({ limit: v, [queryKey]: null })}
+                />
               </>
             )}
             <div className="whitespace-nowrap">
               {total === 0
                 ? "No data"
-                : `${(currentPage - 1) * limit + 1} - ${Math.min(currentPage * limit, total)} of ${total} Rows`}
+                : `${nf.format((currentPage - 1) * limit + 1)} - ${nf.format(Math.min(currentPage * limit, total))} of ${nf.format(total)} rows`}
             </div>
           </div>
           <div className="flex items-center gap-3 p-1">
@@ -119,7 +120,8 @@ export default function AssetPagination({
             </AssetButton>
             {arrayPage.map((page) => (
               <AssetButton
-                className="h-7 w-8"
+                // Lebar mengikuti jumlah digit (data penumpang bisa > 1.000 halaman)
+                className={`h-7 ${page >= 1000 ? "w-12" : page >= 100 ? "w-10" : "w-8"}`}
                 color="dark"
                 active={page == currentPage ? "active" : "inactive"}
                 action={() => handlePage(page)}
@@ -160,56 +162,5 @@ export default function AssetPagination({
         </div>
       </div>
     </div>
-    // <AssetLayoutScrolly className="h-fit p-1">
-    //   <div className="flex items-center justify-between px-3">
-    //     {/* Total data */}
-    //     <div className="flex">
-    //       <AssetSelect
-    //         className="h-7 w-full"
-    //         titleHide={true}
-    //         queryKey="formats"
-    //         titleInput="e.g Praboro Subianto"
-    //         selectVal={["5", "10", "15", "20"]}
-    //         queryVal={limit.toString()}
-    //       >
-    //         <ChevronDownCircleIcon className="w-4 text-slate-400" />
-    //       </AssetSelect>
-    //     </div>
-
-    //     {/* Pagination */}
-    //     <div className="flex items-center gap-1">
-    //       {/* Previous */}
-    //       <button
-    //         onClick={() => handlePage(currentPage - 1)}
-    //         disabled={currentPage === 1}
-    //         className="rounded border px-3 py-2 disabled:opacity-50"
-    //       >
-    //         Previous
-    //       </button>
-
-    //       {/* Page */}
-    //       {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-    //         <button
-    //           key={page}
-    //           onClick={() => handlePage(page)}
-    //           className={`rounded border px-3 py-2 ${
-    //             page === currentPage ? "bg-black text-white" : ""
-    //           }`}
-    //         >
-    //           {page}
-    //         </button>
-    //       ))}
-
-    //       {/* Next */}
-    //       <button
-    //         onClick={() => handlePage(currentPage + 1)}
-    //         disabled={currentPage === totalPages}
-    //         className="rounded border px-3 py-2 disabled:opacity-50"
-    //       >
-    //         Next
-    //       </button>
-    //     </div>
-    //   </div>
-    // </AssetLayoutScrolly>
   );
 }

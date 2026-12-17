@@ -331,14 +331,19 @@ export function AssetSelect({
           />
         )}
       </div>
+      {/* Daftar pilihan: tinggi mengikuti isi (maks 14rem), boleh lebih lebar
+          dari kotaknya (kotak kecil, mis. operator) tapi tidak melebihi layar */}
       <div
-        className={`absolute inset-x-0 bottom-0 z-0 translate-y-full select-none ${index != "z-20" ? "h-0" : "h-48"} duration-300`}
+        className={`absolute top-full left-0 z-0 mt-1 min-w-full select-none ${
+          index == "z-20"
+            ? "visible opacity-100"
+            : "pointer-events-none invisible opacity-0"
+        } duration-200`}
       >
-        <div
-          className={`mt-1 w-full overflow-y-auto rounded-xl bg-white p-1 shadow-lg ring-1 ring-slate-200 ${
-            index == "z-20" ? "z-20 h-48 opacity-100" : "h-0 opacity-0"
-          } duration-300`}
-        >
+        <div className="flex max-h-56 w-max max-w-[min(20rem,90vw)] min-w-full flex-col gap-0.5 overflow-y-auto rounded-xl bg-white p-1 shadow-lg ring-1 ring-slate-200">
+          {tmpselect.length === 0 && (
+            <span className="px-2 py-1.5 text-xs text-slate-400">No match</span>
+          )}
           {tmpselect.map((val, idx) => (
             <label key={idx}>
               <input
@@ -349,7 +354,7 @@ export function AssetSelect({
                 className="hidden"
               />
               <AssetButton
-                className="flex h-1/4 w-full items-center p-1"
+                className="flex min-h-8 w-full items-center px-2 py-1 text-left"
                 color="dark"
                 type="button"
                 active={tmpval.includes(val) ? "active" : "inactive"}

@@ -13,13 +13,22 @@ export function GetRevenueOptions() {
   return apiGet<RevenueOptions>("/icda/v1/flight/revenue-options");
 }
 
-// Tanggal aktif: dari URL kalau valid (di dalam min..max), kalau tidak tanggal terakhir
+// Tanggal aktif: dari URL kalau valid (di dalam min..max), kalau tidak
+// tanggal terakhir yang data Join Flight-nya sudah masuk (options.ready)
 export function activeDate(query: RevenueQuery, options: RevenueOptions): Date {
   const min = ymdToDate(options.min);
   const max = ymdToDate(options.max);
   const d = isoToDate(query.d ?? "");
-  if (!d || d < min || d > max) return max;
+  if (!d || d < min || d > max)
+    return options.ready && options.ready >= options.min
+      ? ymdToDate(Math.min(options.ready, options.max))
+      : max;
   return d;
+}
+
+// Tanggal setelah data join terakhir: flight join masih dihitung terpisah
+export function joinPending(date: Date, options: RevenueOptions) {
+  return !!options.ready && date > ymdToDate(options.ready);
 }
 
 // Filter halaman (dipakai insight & aggregates)

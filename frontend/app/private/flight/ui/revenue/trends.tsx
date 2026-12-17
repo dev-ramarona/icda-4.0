@@ -1,10 +1,17 @@
 "use client";
 
 // Trends and comparison: tabel metrik (Day / Week / 30 days / Month vs
-// periode sebelumnya yang setara) + chart maks 3 metrik / 2 satuan.
+// periode sebelumnya yang setara) + chart maks 4 metrik. Chart: Day = hari
+// yang sama tiap minggu, Weekly = per minggu (12), 30 days = per hari,
+// Monthly = per bulan (12). Weekly / Monthly dimuat dari server saat dibuka.
+// Satu chart, maks 2 satuan: kiri dan kanan (persen selalu di kanan). Memilih
+// satuan ketiga melepas satuan yang paling lama dipilih (tanpa pesan), jadi
+// mis. Flights + Load factor bisa langsung dipasangkan. Skala sumbu: lihat
+// niceAxes (angka bulat, tidak dari 0, garis bantu kiri-kanan sama).
 
 import { Check, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Bar,
   CartesianGrid,
@@ -17,9 +24,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { RevenueMetric } from "../../models/revenue";
+import { RevenueMetric, TrendBucket, TrendPeriod } from "../../models/revenue";
+import { ActionTrend } from "../../handlers/trend-action";
+import { AssetSectionLoader } from "@/assets/loading";
 import {
   addDays,
+  dateToIso,
   dateToYmd,
   dayName,
   emptyMetric,
@@ -34,6 +44,9 @@ import {
   ymdToDate,
 } from "./lib";
 import { MetricDef, metricOf, MONEY_UNITS, TICKET_METRICS } from "./metrics";
+import { niceAxes } from "./axis";
+
+const MAX_PICKS = 3;
 import { AssetLayoutScrolly } from "@/assets/layout";
 import { GRADIENT, GRADIENT_CSS, SERIES } from "@/lib/kpi";
 import {
@@ -50,11 +63,16 @@ type Pick = { key: string };
 type Look = { style: SeriesStyle; bar: boolean };
 
 const DEFAULT = ["rph", "cph", "lf"];
-const LAST: Record<View, string> = {
-  day: "",
-  week: "Last week",
-  days30: "Previous 30 days",
-  month: "Last month",
+// Nama tampilan chart (tabel tetap membandingkan periode berjalan)
+const CHART_TITLE: Record<View, string> = {
+  day: "Day",
+  week: "Weekly",
+  days30: "30 days",
+  month: "Monthly",
+};
+const TREND_OF: Partial<Record<View, TrendPeriod>> = {
+  week: "week",
+  month: "month",
 };
 
 // Gaya tiap metrik terpilih, mengikuti chart lama:
@@ -76,8 +94,8 @@ function looks(picks: Pick[]): Map<string, Look> {
   for (const d of defs) {
     if (d.key === bar) continue;
     const order: SeriesStyle[] = d.def.reference
-      ? ["cost", "lf", "high"]
-      : ["lf", "high", "cost"];
+      ? ["cost", "lf", "high", "context"]
+      : ["lf", "high", "context", "cost"];
     const style = order.find((s) => !used.has(s)) ?? "lf";
     used.add(style);
     out.set(d.key, { style, bar: false });
@@ -86,12 +104,14 @@ function looks(picks: Pick[]): Map<string, Look> {
 }
 
 export default function Trends({
+  page,
   history,
   date,
   historyFrom,
   metrics = TICKET_METRICS,
   defaults = DEFAULT,
 }: {
+  page: "revenue" | "cargo";
   history: RevenueMetric[];
   date: number;
   historyFrom: number;
@@ -178,7 +198,55 @@ export default function Trends({
   const [view, setView] = useState<View>("day");
   const [lastOverride, setLastOverride] = useState<boolean | null>(null);
   const [asTable, setAsTable] = useState(false);
-  const showLast = lastOverride ?? picks.length === 1;
+  // Garis pembanding hanya untuk 30 days (Weekly / Monthly sudah per periode)
+  const showLast = view === "days30" && (lastOverride ?? picks.length === 1);
+
+  // Weekly / Monthly: dari server saat tab dibuka, per tanggal & filter
+  const params = useSearchParams();
+  const filters = {
+    date: dateToIso(D),
+    airline: params.get("al") ?? undefined,
+    region: params.get("rg") ?? undefined,
+    departure: params.get("og") ?? undefined,
+  };
+  const period = TREND_OF[view];
+  const trendKey = period
+    ? [
+        page,
+        period,
+        filters.date,
+        filters.airline,
+        filters.region,
+        filters.departure,
+      ].join("|")
+    : "";
+  const [trend, trendSet] = useState<{
+    key: string;
+    buckets: TrendBucket[];
+    error?: string;
+  } | null>(null);
+  const trendLoading = !!period && trend?.key !== trendKey;
+  useEffect(() => {
+    if (!period) return;
+    let live = true;
+    ActionTrend(page, period, filters)
+      .then((res) => {
+        if (live) trendSet({ key: trendKey, ...res });
+      })
+      .catch(() => {
+        if (live)
+          trendSet({
+            key: trendKey,
+            buckets: [],
+            error: "Trend not available",
+          });
+      });
+    return () => {
+      live = false;
+    };
+    // trendKey mewakili page, period dan filters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trendKey]);
 
   const toggle = (m: MetricDef) => {
     setReason(null);
@@ -188,20 +256,21 @@ export default function Trends({
       setLastOverride(null);
       return;
     }
-    // Rupiah jenis lain dilepas otomatis
-    const next = MONEY_UNITS.includes(m.unit)
-      ? picks.filter((p) => {
-          const u = metricOf(p.key).unit;
-          return !MONEY_UNITS.includes(u) || u === m.unit;
-        })
+    const unitOf = (p: Pick) => metricOf(p.key).unit;
+    // Rupiah jenis lain (skala beda jauh) tidak satu sumbu: dilepas
+    let next = MONEY_UNITS.includes(m.unit)
+      ? picks.filter(
+          (p) => !MONEY_UNITS.includes(unitOf(p)) || unitOf(p) === m.unit,
+        )
       : [...picks];
-    if (next.length >= 3)
-      return setReason({ key: m.key, text: "Up to 3 metrics" });
-    const units = new Set([...next.map((p) => metricOf(p.key).unit), m.unit]);
-    if (units.size > 2)
+    // Maks 2 satuan (sumbu kiri & kanan): satuan yang paling lama dilepas
+    const units = [...new Set(next.map(unitOf))];
+    if (!units.includes(m.unit) && units.length >= 2)
+      next = next.filter((p) => unitOf(p) !== units[0]);
+    if (next.length >= MAX_PICKS)
       return setReason({
         key: m.key,
-        text: "Up to 2 units: left and right axis",
+        text: `Up to ${MAX_PICKS} metrics: remove one first`,
       });
     setPicks([...next, { key: m.key }]);
     setLastOverride(null);
@@ -214,7 +283,7 @@ export default function Trends({
   return (
     <AssetPanel
       title="Trends and comparison"
-      note="Day = same weekday last week. Week and month = up to the same day of the previous period. 30 days = the 30 days before that. Click a row to add or remove that metric in the chart (up to 3)."
+      note="Table: Day = same weekday last week. Week and month = up to the same day of the previous period. 30 days = the 30 days before that. Chart: Weekly and Monthly show one point per week / month. Click a row to add or remove that metric in the chart (up to 3, two units: left and right axis)."
     >
       {/* Di bawah 2xl: chart dulu (tujuan), tabel jadi rincian di bawahnya.
           Di 2xl: tabel kiri, chart kanan. */}
@@ -355,18 +424,19 @@ export default function Trends({
               value={view}
               options={(Object.keys(periods) as View[]).map((v) => [
                 v,
-                periods[v].title,
+                CHART_TITLE[v],
               ])}
               onChange={(v) => setView(v as View)}
             />
-            {view !== "day" && (
-              <label className="flex items-center gap-1 text-xs text-slate-600">
+            {view === "days30" && (
+              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
                 <input
                   type="checkbox"
+                  className="h-4 w-4 cursor-pointer accent-sky-800"
                   checked={showLast}
                   onChange={(e) => setLastOverride(e.target.checked)}
                 />
-                {LAST[view]}
+                Previous 30 days
               </label>
             )}
             <button
@@ -380,7 +450,7 @@ export default function Trends({
           {/* Metrik terpilih = chip legenda yang bisa dilepas (x) */}
           <div className="relative flex flex-wrap items-center gap-2 text-xs text-slate-600">
             <span className="font-semibold text-slate-500">
-              In chart ({picks.length}/3):
+              In chart ({picks.length}/{MAX_PICKS}):
             </span>
             {picks.map((p) => {
               const l = look.get(p.key)!;
@@ -416,7 +486,7 @@ export default function Trends({
             />
           </div>
           {/* Keterangan tambahan, hanya kalau ada isinya */}
-          {!asTable && (belowCost || (showLast && view !== "day")) && (
+          {!asTable && (belowCost || showLast) && (
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
               {belowCost && (
                 <span className="inline-flex items-center gap-1.5">
@@ -427,9 +497,9 @@ export default function Trends({
                   Below cost
                 </span>
               )}
-              {showLast && view !== "day" && (
+              {showLast && (
                 <span className="text-slate-400">
-                  Faded dashed = {LAST[view].toLowerCase()}
+                  Faded dashed = previous 30 days
                 </span>
               )}
             </div>
@@ -440,8 +510,11 @@ export default function Trends({
             view={view}
             picks={picks}
             look={look}
-            showLast={showLast && view !== "day"}
+            showLast={showLast}
             asTable={asTable}
+            buckets={trend?.key === trendKey ? trend.buckets : []}
+            loading={trendLoading}
+            error={trend?.key === trendKey ? trend.error : undefined}
           />
         </div>
       </div>
@@ -547,10 +620,27 @@ function MetricPicker({
   );
 }
 
-type Point = { label: string; loss?: boolean } & Record<
+type Point = { label: string; loss?: boolean; partial?: boolean } & Record<
   string,
   number | null | string | boolean | undefined
 >;
+
+const MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const fmtMonthYear = (d: Date) =>
+  `${MONTH_SHORT[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`;
 
 function TrendChart({
   byDate,
@@ -560,6 +650,9 @@ function TrendChart({
   look,
   showLast,
   asTable,
+  buckets,
+  loading,
+  error,
 }: {
   byDate: Map<number, RevenueMetric>;
   D: Date;
@@ -568,15 +661,25 @@ function TrendChart({
   look: Map<string, Look>;
   showLast: boolean;
   asTable: boolean;
+  buckets: TrendBucket[]; // Weekly / Monthly
+  loading: boolean;
+  error?: string;
 }) {
   const defs = picks.map((p) => ({
     ...p,
     def: metricOf(p.key),
     ...look.get(p.key)!,
   }));
+  // Maks 2 satuan: persen selalu di kanan, selain itu satuan pertama di kiri
   const units = [...new Set(defs.map((d) => d.def.unit))];
-  const axisOf = (u: string) =>
-    units.indexOf(u as never) === 0 ? "left" : "right";
+  const rightUnit =
+    units.length < 2
+      ? null
+      : units.includes("percent" as never)
+        ? "percent"
+        : units[1];
+  const leftUnit = units.find((u) => u !== rightUnit) ?? units[0];
+  const axisOf = (u: string) => (u === rightUnit ? "right" : "left");
 
   const value = (d: Date | null, def: MetricDef) => {
     if (!d) return null;
@@ -601,18 +704,6 @@ function TrendChart({
       defs.forEach((x) => (p[x.key] = value(d, x.def)));
       points.push(p);
     }
-  } else if (view === "week") {
-    const mon = mondayOf(D);
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(mon, i);
-      const cur = d <= D ? d : null;
-      const p: Point = { label: dayName(d), loss: lossAt(cur) };
-      defs.forEach((x) => {
-        p[x.key] = value(cur, x.def);
-        p[`${x.key}_prev`] = value(addDays(d, -7), x.def);
-      });
-      points.push(p);
-    }
   } else if (view === "days30") {
     // Satu titik per hari, 30 hari s.d. tanggal dipilih (lintas bulan)
     for (let i = 29; i >= 0; i--) {
@@ -625,24 +716,40 @@ function TrendChart({
       points.push(p);
     }
   } else {
-    const prevStart = new Date(
-      Date.UTC(D.getUTCFullYear(), D.getUTCMonth() - 1, 1),
-    );
-    for (let day = 1; day <= 31; day++) {
-      const d = new Date(Date.UTC(D.getUTCFullYear(), D.getUTCMonth(), day));
-      const cur = d.getUTCMonth() === D.getUTCMonth() && d <= D ? d : null;
-      const pd = new Date(
-        Date.UTC(prevStart.getUTCFullYear(), prevStart.getUTCMonth(), day),
-      );
-      const prev = pd.getUTCMonth() === prevStart.getUTCMonth() ? pd : null;
-      const p: Point = { label: String(day), loss: lossAt(cur) };
-      defs.forEach((x) => {
-        p[x.key] = value(cur, x.def);
-        p[`${x.key}_prev`] = value(prev, x.def);
-      });
+    // Weekly / Monthly: satu titik per minggu / bulan dari server
+    for (const b of buckets) {
+      const start = ymdToDate(Number(b.key));
+      const name = view === "week" ? fmtDayMonth(start) : fmtMonthYear(start);
+      const p: Point = {
+        label: b.partial ? `${name}*` : name,
+        loss: b.ready > 0 && isLoss(b),
+        partial: b.partial,
+      };
+      defs.forEach((x) => (p[x.key] = b.ready > 0 ? x.def.value(b) : null));
       points.push(p);
     }
   }
+  // Periode kosong di awal chart (mis. join flight belum ada) disembunyikan;
+  // yang kosong di tengah tetap tampil supaya jarak waktunya jujur
+  const empty = (p: Point) =>
+    defs.every((x) => p[x.key] == null && p[`${x.key}_prev`] == null);
+  while (points.length && empty(points[0])) points.shift();
+  const periodic = view === "week" || view === "month";
+  const anyPartial = periodic && buckets.some((b) => b.partial);
+  const anyShort = periodic && buckets.some((b) => b.ready < b.days);
+
+  // Skala sumbu: angka bulat, garis bantu kiri-kanan sama (lihat niceAxes)
+  const axisValues = (side: "left" | "right") =>
+    defs
+      .filter((x) => axisOf(x.def.unit) === side)
+      .flatMap((x) =>
+        points.flatMap((p) => [p[x.key], showLast ? p[`${x.key}_prev`] : null]),
+      )
+      .filter((v): v is number => typeof v === "number" && isFinite(v));
+  const axes = niceAxes(
+    { values: axisValues("left"), unit: leftUnit },
+    rightUnit ? { values: axisValues("right"), unit: rightUnit } : null,
+  );
 
   const tick = (u: string) => (v: number) =>
     MONEY_UNITS.includes(u as never)
@@ -653,43 +760,80 @@ function TrendChart({
           ? fmtKg(v)
           : fmtNum(v);
 
+  // Keterangan titik Weekly / Monthly (minggu berjalan, hari tanpa join)
+  const notes = (anyPartial || anyShort) && (
+    <p className="text-[0.6875rem] text-slate-500">
+      {anyPartial &&
+        `* ${view === "week" ? "Week" : "Month"} in progress, up to the selected date (faded). `}
+      {anyShort &&
+        "Days without join flight data are left out, so some periods count fewer days."}
+    </p>
+  );
+
+  // Di 2xl kolom chart setinggi tabel metrik: pembungkus (fill) dan area
+  // chart (box) ikut mengisi sisa tinggi, minimal setinggi chart biasa
+  const fill = "2xl:flex-1";
+  const box = "2xl:h-0 2xl:min-h-72 2xl:flex-1";
+  if ((periodic && (loading || error)) || points.length === 0) {
+    return (
+      <div
+        className={`flex h-72 items-center justify-center rounded-xl bg-slate-100 text-sm text-slate-500 ${box}`}
+      >
+        {loading ? (
+          <AssetSectionLoader
+            text={`Loading ${view === "week" ? "weekly" : "monthly"} trend…`}
+          />
+        ) : (
+          (error ?? "No data for this period.")
+        )}
+      </div>
+    );
+  }
+
   if (asTable) {
     return (
-      <div className="max-h-80 overflow-auto 2xl:h-0 2xl:max-h-none 2xl:min-h-72 2xl:flex-1">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="text-left text-slate-500">
-              <th className="sticky top-0 z-10 bg-slate-100 px-2 py-1 shadow-[inset_0_-1px_0_var(--color-slate-300)]">
-                Period
-              </th>
-              {defs.map((x) => (
-                <th
-                  key={x.key}
-                  className="sticky top-0 z-10 bg-slate-100 px-2 py-1 text-right shadow-[inset_0_-1px_0_var(--color-slate-300)]"
-                >
-                  {x.def.label}
+      <div className={`flex flex-col gap-1 ${fill}`}>
+        <div className={`max-h-80 overflow-auto 2xl:max-h-none ${box}`}>
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-left text-slate-500">
+                <th className="sticky top-0 z-10 bg-slate-100 px-2 py-1 shadow-[inset_0_-1px_0_var(--color-slate-300)]">
+                  Period
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.label} className="border-t border-slate-100">
-                <td className="px-2 py-1">{p.label}</td>
                 {defs.map((x) => (
-                  <td key={x.key} className="px-2 py-1 text-right tabular-nums">
-                    {x.def.format(p[x.key] as number | null)}
-                    {showLast && (
-                      <span className="block text-slate-400">
-                        prev {x.def.format(p[`${x.key}_prev`] as number | null)}
-                      </span>
-                    )}
-                  </td>
+                  <th
+                    key={x.key}
+                    className="sticky top-0 z-10 bg-slate-100 px-2 py-1 text-right shadow-[inset_0_-1px_0_var(--color-slate-300)]"
+                  >
+                    {x.def.label}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {points.map((p) => (
+                <tr key={p.label} className="border-t border-slate-100">
+                  <td className="px-2 py-1">{p.label}</td>
+                  {defs.map((x) => (
+                    <td
+                      key={x.key}
+                      className="px-2 py-1 text-right tabular-nums"
+                    >
+                      {x.def.format(p[x.key] as number | null)}
+                      {showLast && (
+                        <span className="block text-slate-400">
+                          prev{" "}
+                          {x.def.format(p[`${x.key}_prev`] as number | null)}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {notes}
       </div>
     );
   }
@@ -700,130 +844,160 @@ function TrendChart({
       ? "url(#trendLf)"
       : s === "cost"
         ? GRADIENT.cost
-        : GRADIENT.highStart;
+        : s === "context"
+          ? SERIES.context
+          : GRADIENT.highStart;
   const width = (s: SeriesStyle) => (s === "lf" ? 4 : 2);
-
   return (
-    <div className="h-72 w-full 2xl:h-0 2xl:min-h-72 2xl:flex-1">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart
-          data={points}
-          margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
-          barCategoryGap="20%"
-        >
-          <ChartGradients id="trend" />
-          <CartesianGrid stroke={SERIES.grid} vertical={false} />
-          <XAxis
-            dataKey="label"
-            tickLine={false}
-            axisLine={false}
-            tick={{ fill: SERIES.axis, fontSize: 10 }}
-            minTickGap={8}
-          />
-          {units.map((u, i) => (
+    <div className={`flex flex-col gap-1 ${fill}`}>
+      <div className={`h-72 w-full ${box}`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            data={points}
+            // Tanpa sumbu kanan: beri ruang supaya titik / label terakhir
+            // tidak terpotong
+            margin={{ top: 8, right: rightUnit ? 0 : 16, bottom: 0, left: 0 }}
+            barCategoryGap="20%"
+          >
+            <ChartGradients id="trend" />
+            <CartesianGrid stroke={SERIES.grid} vertical={false} />
+            <XAxis
+              dataKey="label"
+              tickLine={false}
+              axisLine={false}
+              tick={{ fill: SERIES.axis, fontSize: 10 }}
+              padding={{ left: 8, right: 8 }}
+              minTickGap={8}
+            />
             <YAxis
-              key={u}
-              yAxisId={i === 0 ? "left" : "right"}
-              orientation={i === 0 ? "left" : "right"}
+              yAxisId="left"
               width={56}
               tickLine={false}
               axisLine={false}
               tick={{ fill: SERIES.axis, fontSize: 10 }}
-              tickFormatter={tick(u)}
-              domain={u === "percent" ? ["auto", "auto"] : undefined}
+              tickFormatter={tick(leftUnit)}
+              domain={axes.left?.domain}
+              ticks={axes.left?.ticks}
+              interval={0}
             />
-          ))}
-          <Tooltip
-            cursor={{ fill: "rgba(11,11,11,0.05)" }}
-            content={(props) => (
-              <ChartTooltip
-                {...props}
-                row={(v, name) => {
-                  const def = metricOf(name.replace(/_prev$/, ""));
-                  return [
-                    `${def.label}${name.endsWith("_prev") ? " (previous)" : ""}`,
-                    def.format(v),
-                  ];
-                }}
+            {rightUnit && (
+              <YAxis
+                yAxisId="right"
+                orientation="right"
+                width={56}
+                tickLine={false}
+                axisLine={false}
+                tick={{ fill: SERIES.axis, fontSize: 10 }}
+                tickFormatter={tick(rightUnit)}
+                domain={axes.right?.domain}
+                ticks={axes.right?.ticks}
+                interval={0}
               />
             )}
-          />
-          <ReferenceLine yAxisId="left" y={0} stroke={SERIES.muted} />
-          {showLast &&
-            defs.map((x) => (
-              <Line
-                key={`${x.key}_prev`}
-                yAxisId={axisOf(x.def.unit)}
-                dataKey={`${x.key}_prev`}
-                stroke={x.bar ? GRADIENT.highStart : stroke(x.style)}
-                strokeOpacity={0.35}
-                strokeDasharray="5 4"
-                strokeWidth={2}
-                dot={false}
-                isAnimationActive={false}
-                connectNulls
-              />
-            ))}
-          {defs.map((x) =>
-            x.bar ? (
-              <Bar
-                key={x.key}
-                yAxisId={axisOf(x.def.unit)}
-                dataKey={x.key}
-                radius={[4, 4, 0, 0]}
-                isAnimationActive={false}
-              >
-                {points.map((p, i) => (
-                  <Cell
-                    key={i}
-                    fill={
-                      (x.def.lossRule && p.loss) || Number(p[x.key]) < 0
-                        ? "url(#trendLow)"
-                        : "url(#trendHigh)"
-                    }
-                  />
-                ))}
-              </Bar>
-            ) : (
-              <Line
-                key={x.key}
-                yAxisId={axisOf(x.def.unit)}
-                type="monotone"
-                dataKey={x.key}
-                stroke={stroke(x.style)}
-                strokeWidth={width(x.style)}
-                strokeDasharray={x.style === "cost" ? "5 3" : undefined}
-                activeDot={{ r: 5 }}
-                dot={(props: { cx?: number; cy?: number; index?: number }) => {
-                  const p = points[props.index ?? 0];
-                  if (
-                    x.style === "cost" ||
-                    props.cx === undefined ||
-                    props.cy === undefined ||
-                    p?.[x.key] === null
-                  )
-                    return <g key={props.index} />;
-                  const red =
-                    (x.def.lossRule && p?.loss) || Number(p?.[x.key]) < 0;
-                  return (
-                    <circle
-                      key={props.index}
-                      cx={props.cx}
-                      cy={props.cy}
-                      r={red ? 4 : 3}
-                      fill={red ? GRADIENT.lowStart : "white"}
-                      stroke={red ? "white" : stroke(x.style)}
-                      strokeWidth={red ? 1.5 : x.style === "lf" ? 3 : 2}
+            <Tooltip
+              cursor={{ fill: "rgba(11,11,11,0.05)" }}
+              content={(props) => (
+                <ChartTooltip
+                  {...props}
+                  title={(label) =>
+                    label.endsWith("*")
+                      ? `${label.slice(0, -1)} (to date)`
+                      : label
+                  }
+                  row={(v, name) => {
+                    const def = metricOf(name.replace(/_prev$/, ""));
+                    return [
+                      `${def.label}${name.endsWith("_prev") ? " (previous)" : ""}`,
+                      def.format(v),
+                    ];
+                  }}
+                />
+              )}
+            />
+            <ReferenceLine yAxisId="left" y={0} stroke={SERIES.muted} />
+            {showLast &&
+              defs.map((x) => (
+                <Line
+                  key={`${x.key}_prev`}
+                  yAxisId={axisOf(x.def.unit)}
+                  dataKey={`${x.key}_prev`}
+                  stroke={x.bar ? GRADIENT.highStart : stroke(x.style)}
+                  strokeOpacity={0.35}
+                  strokeDasharray="5 4"
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={false}
+                  connectNulls
+                />
+              ))}
+            {defs.map((x) =>
+              x.bar ? (
+                <Bar
+                  key={x.key}
+                  yAxisId={axisOf(x.def.unit)}
+                  dataKey={x.key}
+                  radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
+                >
+                  {points.map((p, i) => (
+                    <Cell
+                      key={i}
+                      fillOpacity={p.partial ? 0.45 : 1}
+                      fill={
+                        (x.def.lossRule && p.loss) || Number(p[x.key]) < 0
+                          ? "url(#trendLow)"
+                          : "url(#trendHigh)"
+                      }
                     />
-                  );
-                }}
-                isAnimationActive={false}
-                connectNulls={false}
-              />
-            ),
-          )}
-        </ComposedChart>
-      </ResponsiveContainer>
+                  ))}
+                </Bar>
+              ) : (
+                <Line
+                  key={x.key}
+                  yAxisId={axisOf(x.def.unit)}
+                  type="monotone"
+                  dataKey={x.key}
+                  stroke={stroke(x.style)}
+                  strokeWidth={width(x.style)}
+                  strokeDasharray={x.style === "cost" ? "5 3" : undefined}
+                  activeDot={{ r: 5 }}
+                  dot={(props: {
+                    cx?: number;
+                    cy?: number;
+                    index?: number;
+                  }) => {
+                    const p = points[props.index ?? 0];
+                    if (
+                      x.style === "cost" ||
+                      props.cx === undefined ||
+                      props.cy === undefined ||
+                      p?.[x.key] === null
+                    )
+                      return <g key={props.index} />;
+                    const red =
+                      (x.def.lossRule && p?.loss) || Number(p?.[x.key]) < 0;
+                    return (
+                      <circle
+                        key={props.index}
+                        cx={props.cx}
+                        cy={props.cy}
+                        r={red ? 4 : 3}
+                        opacity={p?.partial ? 0.5 : 1}
+                        fill={red ? GRADIENT.lowStart : "white"}
+                        stroke={red ? "white" : stroke(x.style)}
+                        strokeWidth={red ? 1.5 : x.style === "lf" ? 3 : 2}
+                      />
+                    );
+                  }}
+                  isAnimationActive={false}
+                  connectNulls={false}
+                />
+              ),
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      {notes}
     </div>
   );
 }

@@ -17,9 +17,10 @@ export async function ActionDetailFormatCounts(
   sub: string,
   dateStart: string,
   dateEnd: string,
+  page: Record<string, string | undefined> = {}, // filter bar halaman
 ) {
   return counts(
-    `/icda/v1/flight/detail-format-counts${backendQuery({ sub, date_start: dateStart, date_end: dateEnd })}`,
+    `/icda/v1/flight/detail-format-counts${backendQuery({ sub, date_start: dateStart, date_end: dateEnd, ...page })}`,
   );
 }
 

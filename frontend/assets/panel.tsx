@@ -201,10 +201,13 @@ export function AssetTabbedList({
   title,
   note,
   tabs,
+  extra,
 }: {
   title: string;
   note: string;
   tabs: AssetTab[];
+  // Kontrol tambahan di samping tab (mis. pilihan tampilan)
+  extra?: React.ReactNode;
 }) {
   const [active, setActive] = useState(tabs[0].key);
   return (
@@ -212,14 +215,22 @@ export function AssetTabbedList({
       title={title}
       note={note}
       action={
-        // Satu tab saja: tanpa pilihan tab
-        tabs.length > 1 && (
-          <AssetSegment
-            label={title}
-            value={active}
-            options={tabs.map((t) => [t.key, `${t.label} (${t.items.length})`])}
-            onChange={setActive}
-          />
+        (extra || tabs.length > 1) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {extra}
+            {/* Satu tab saja: tanpa pilihan tab */}
+            {tabs.length > 1 && (
+              <AssetSegment
+                label={title}
+                value={active}
+                options={tabs.map((t) => [
+                  t.key,
+                  `${t.label} (${t.items.length})`,
+                ])}
+                onChange={setActive}
+              />
+            )}
+          </div>
         )
       }
     >

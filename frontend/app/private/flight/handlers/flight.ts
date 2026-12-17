@@ -5,6 +5,7 @@ import {
   detailsType,
   DetailData,
   DetailQuery,
+  detailPageParams,
 } from "../models/model";
 
 // "2026-09-17" <- 260917
@@ -60,6 +61,7 @@ export async function ListDetails(
     departure: querys.departure_detail,
     route: querys.route_detail,
     search: querys.search_detail,
+    ...detailPageParams(querys),
   });
   const res = await backendFetch<detailsType & { error?: string }>(
     `/icda/v1/flight/details${query}`,

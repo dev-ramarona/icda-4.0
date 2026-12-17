@@ -68,9 +68,37 @@ Metrik yang tersedia, dengan satuan dalam kurung:
 - Flights (flight)
 - Cargo revenue (cargo_total), Chargeable weight (kg). Tidak ada cargo per hour / per flight
 
-Satuan uang kargo (`cargo_*`) masuk `MONEY_UNITS` tapi berbeda dari uang tiket, jadi memilih metrik kargo otomatis melepas metrik uang tiket (dan sebaliknya). Kargo bisa dipasangkan dengan Passengers, Flights, Passengers per flight, atau Load factor (maks 2 satuan).
+**Satu chart, sumbu kiri & kanan.** Maks 3 metrik dan 2 satuan. Persen (Load factor) selalu di kanan; selain itu satuan pertama di kiri. Memilih satuan ketiga tidak ditolak: satuan yang paling lama dipilih dilepas tanpa pesan (mis. Revenue/hr + Cost/hr + LF, lalu klik Flights = Flights kiri + LF kanan). Uang tiket dan uang kargo (skala beda) tidak satu sumbu: memilih yang satu melepas yang lain. Tanpa sumbu kanan, chart diberi ruang kanan supaya titik terakhir tidak terpotong.
 
-**Pilihan awal: Revenue per hour + Cost per hour + Load factor.** Batang revenue per jam dibaca terhadap garis biaya per jam di sumbu yang sama. Hari ketika batang di bawah garis diberi warna merah (rugi). Load factor tampil di sumbu kanan.
+**Skala sumbu** (`ui/revenue/axis.ts`, seperti Excel / Google Sheets):
+- ruang 10% di atas dan bawah data, ujung dibulatkan ke kelipatan 1 / 2 / 2.5 / 5 (persen: 1 / 2 / 5);
+- rentang minimal 10% dari nilai terbesar, supaya data yang hampir datar tidak tampak melonjak;
+- data positif semua: sumbu tidak dari 0 (kecuali perlu) dan tidak pernah di bawah 0; persen maks 100%;
+- kiri dan kanan memakai jumlah garis bantu yang sama (4–6), jadi tiap garis horizontal punya angka di kiri dan kanan;
+- ada nilai minus: kedua sumbu memuat 0 dan garis 0 kiri-kanan sejajar;
+- batang mulai dari dasar sumbu.
+
+**Tata letak:** di layar 2xl chart mengisi tinggi tabel metrik di sebelahnya (minimal setinggi chart biasa), tanpa ruang kosong di bawah. Periode kosong di **awal** chart (mis. join flight belum ada) disembunyikan; yang kosong di tengah tetap tampil.
+
+**Periode chart** (tabel tetap membandingkan periode berjalan vs sebelumnya):
+
+| Tab | Titik |
+|---|---|
+| Day | Hari yang sama tiap minggu (9 minggu) |
+| Weekly | Satu titik per minggu Senin–Minggu, 12 minggu |
+| 30 days | Per hari, opsi garis 30 hari sebelumnya |
+| Monthly | Satu titik per bulan, 12 bulan |
+
+Weekly / Monthly dimuat saat tab dibuka: `GET /flight/revenue-trend` / `/flight/cargo-trend` `?period=week|month&date&airline&region&departure` (permit Insight). Minggu / bulan berjalan ditandai `*` dan dipudarkan (s.d. tanggal dipilih).
+
+**Pilihan awal: Revenue per hour + Cost per hour + Load factor.** Batang revenue per jam dibaca terhadap garis biaya per jam di chart yang sama. Hari ketika batang di bawah garis diberi warna merah (rugi). Load factor di sumbu kanan.
+
+### 2.3a Data Join Flight belum masuk
+Sebelum Join Flight satu tanggal di-upload, flight yang dioperasikan bersama masih dihitung terpisah: flight, flight hour dan cost terlalu tinggi. Tanggal **setelah tanggal join terakhir** (`apndix_fljoin`) dianggap belum siap:
+- tanggal default halaman Revenue / Cargo = tanggal join terakhir (`ready` di `revenue-options` / `cargo-options`);
+- tidak ikut rata-rata 30 hari (`baseline_days` = hari siap saja), sparkline dan Trends / Weekly / Monthly; tanggal dipilih sendiri tetap tampil;
+- kalau dipilih manual: peringatan kuning + tombol **Upload join flight** (role yang boleh upload).
+Celah lama di tengah data tidak dibuang. Tanpa data join sama sekali, semua tanggal dianggap siap. Kode: `handler_flight_join.go`.
 
 "Loss rule" (`isLoss`) = `cost > 0` dan `revenue − cost < 0`. Tes yang sama dipakai untuk total maupun per jam, karena keduanya dibagi dengan jam yang sama.
 
@@ -85,8 +113,10 @@ Metrik: Passengers, Flights, Load factor, Ticket revenue, Revenue per hour, Prof
 - Catatan panel: "Select one to filter the page. Red: ticket below cost".
 
 ### 2.6 Most profitable routes / Biggest loss routes
-- Rute digabung jadi **round trip**: `SUB-UPG` + `UPG-SUB` → `SUB ⇄ UPG`. Flights, passengers, seats, revenue, dan cost dijumlahkan.
+- Pilihan **Round trip | One way** di header panel (default Round trip, disimpan di URL `rd=ow` tanpa memuat ulang data).
+- **Round trip**: `SUB-UPG` + `UPG-SUB` → `SUB ⇄ UPG`. Flights, passengers, seats, revenue, dan cost dijumlahkan.
   - Alasan: tiket pulang-pergi sering dibukukan di satu leg, jadi kalau dilihat per arah, satu sisi bisa tampak jauh lebih bagus atau jelek dari kondisi rutenya.
+- **One way**: tiap arah sendiri, `SUB → UPG` dan `UPG → SUB`; klik membuka Aggregates arah itu saja. Rute multi-leg tetap apa adanya di kedua mode.
 - Yang diambil hanya pair dengan flight > 0 **dan** revenue > 0. Tanpa revenue, selisihnya hanya mencerminkan data yang belum lengkap.
 - Diurutkan berdasarkan margin (revenue − cost). Tampil sebagai **BarList** (panjang batang = margin) di panel "Routes".
   - Tab **Biggest loss** (aktif pertama): margin < 0, dari yang paling rugi.
@@ -158,3 +188,6 @@ Header halaman Revenue menampilkan tombol **Join flight** dan **Charter** untuk 
 | Jam/hari mana yang paling menghasilkan? | Prime time dengan metrik Revenue per hour atau Profit/loss per hour |
 | Airline/region mana yang tiketnya di bawah biaya? | Batang merah di Region/Airline |
 | Komposisi tiket berubah? | Composition NTA/YQ/YR |
+
+## 6. Detail penumpang ikut filter bar
+Filter bar atas (airline, region, origin; multi) juga berlaku di Passenger detail Revenue / Manifest: tabel, download CSV dan jumlah per format. Parameter backend `page_airline`, `page_region` (field `provnc`), `page_departure` (daftar koma) di `/flight/details`, `/flight/details/download`, `/flight/detail-format-counts`. Filter detail sendiri (airline, flight, route, ...) tetap ada dan berlaku bersamaan. Ganti filter atas = detail kembali ke halaman 1; di bawah form detail tertulis filter bar yang ikut berlaku.

@@ -6,6 +6,7 @@
 // sebelumnya. Kartu memakai AssetKpi.
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import AssetKpi from "@/assets/kpi";
 import { AssetLayoutFix } from "@/assets/layout";
 import {
@@ -50,7 +51,12 @@ import {
 } from "./lib";
 import { useRevenueNav } from "./nav";
 import { Composition } from "./parts";
-import { AssetBarItem, ASSET_CHIP, AssetTabbedList } from "@/assets/panel";
+import {
+  AssetBarItem,
+  ASSET_CHIP,
+  AssetSegment,
+  AssetTabbedList,
+} from "@/assets/panel";
 import { AssetFacts } from "@/assets/kpi";
 import PrimeTime from "./prime";
 import Trends from "./trends";
@@ -68,6 +74,21 @@ export default function Insight({
   cargoHref?: string;
 }) {
   const { go } = useRevenueNav();
+  // Routes: Round trip (default) atau One way, disimpan di URL (rd=ow) tanpa
+  // memuat ulang data (hanya hitungan ulang di layar)
+  const params = useSearchParams();
+  const oneWay = params.get("rd") === "ow";
+  const setOneWay = (on: boolean) => {
+    const search = new URLSearchParams(window.location.search);
+    if (on) search.set("rd", "ow");
+    else search.delete("rd");
+    const query = search.toString();
+    window.history.replaceState(
+      null,
+      "",
+      query ? `${window.location.pathname}?${query}` : window.location.pathname,
+    );
+  };
   const s = data.summary;
   const hasBase = data.baseline_days > 0;
   const avg = hasBase ? perDay(data.baseline, data.baseline_days) : null;
@@ -136,7 +157,11 @@ export default function Insight({
   const prev = (f: (m: RevenueMetric) => number) => (avg ? f(avg) : undefined);
 
   // Sparkline: hari-hari baseline + hari dipilih, rentangnya ditulis di bawah
-  const days = data.history.filter(
+  // Hari yang data Join Flight-nya belum masuk tidak dipakai (tanggal dipilih tetap)
+  const history = data.history.filter(
+    (h) => h.joined !== false || Number(h.key) === data.date,
+  );
+  const days = history.filter(
     (h) => Number(h.key) >= data.baseline_from && Number(h.key) <= data.date,
   );
   const spark = (f: (m: RevenueMetric) => number) => days.map(f);
@@ -175,7 +200,8 @@ export default function Insight({
       pg: null,
     });
 
-  // Rute round trip: A-B + B-A = "A ⇄ B"
+  // Round trip: A-B + B-A = "A ⇄ B". One way: tiap arah sendiri "A → B".
+  // Rute multi-leg tetap apa adanya.
   const pairs = new Map<
     string,
     { label: string; routes: string[]; rows: RevenueMetric[] }
@@ -184,7 +210,12 @@ export default function Insight({
     if (!r.key) continue;
     const route = String(r.key);
     const parts = route.split("-");
-    const label = parts.length === 2 ? [...parts].sort().join(" ⇄ ") : route;
+    const label =
+      parts.length !== 2
+        ? route
+        : oneWay
+          ? parts.join(" → ")
+          : [...parts].sort().join(" ⇄ ");
     const p = pairs.get(label) ?? { label, routes: [], rows: [] };
     p.routes.push(route);
     p.rows.push(r);
@@ -225,8 +256,9 @@ export default function Insight({
       },
       "aggregates",
     );
-  const routeNote =
-    "Round trip, both directions together. Select a route to see its flights";
+  const routeNote = oneWay
+    ? "One way, each direction on its own. Select a route to see its flights"
+    : "Round trip, both directions together. Select a route to see its flights";
 
   return (
     <div className="flex flex-col gap-3">
@@ -466,6 +498,17 @@ export default function Insight({
         <AssetTabbedList
           title="Routes"
           note={routeNote}
+          extra={
+            <AssetSegment
+              label="Route direction"
+              value={oneWay ? "ow" : "rt"}
+              options={[
+                ["rt", "Round trip"],
+                ["ow", "One way"],
+              ]}
+              onChange={(v) => setOneWay(v === "ow")}
+            />
+          }
           tabs={[
             {
               key: "loss",
@@ -506,7 +549,8 @@ export default function Insight({
       </div>
 
       <Trends
-        history={data.history}
+        page="revenue"
+        history={history}
         date={data.date}
         historyFrom={data.history_from}
       />

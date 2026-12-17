@@ -90,6 +90,7 @@ func EnsureIndexes() {
 		{"psglst_logerr", bson.D{{Key: "erstat", Value: 1}, {Key: "datefl", Value: -1}, {Key: "timeup", Value: -1}}, "pending errors list"},
 		// Cek ulang Block Time: flight satu rute pada satu tanggal
 		{"psglst_psgsmr", bson.D{{Key: "datefl", Value: 1}, {Key: "routfl", Value: 1}}, "block time recheck"},
+		{"apndix_fljoin", bson.D{{Key: "datefl", Value: -1}}, "join data per date (revenue ready)"},
 	}
 	for _, ix := range indexes {
 		start := time.Now()

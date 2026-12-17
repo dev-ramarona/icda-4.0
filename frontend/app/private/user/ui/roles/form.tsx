@@ -184,7 +184,7 @@ export default function FormRoles({
                 <div className="w-fit">
                   <div className="p-1 text-xs font-medium">Operator</div>
                   <AssetSelect
-                    className="h-7 w-14"
+                    className="h-7 w-32"
                     queryKey="operator"
                     titleInput="in / out"
                     selectVal={["in", "out"]}

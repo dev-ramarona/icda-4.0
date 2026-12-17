@@ -476,6 +476,13 @@ func detailQuery(c *gin.Context, action string) (modelUser.UserFormats, bson.M, 
 	}
 	conds = append(conds, bson.M{"datefl": bson.M{"$gte": start, "$lte": end}})
 
+	// Filter halaman (filter bar atas: airline / region / origin, multi)
+	page, ok := detailPageConds(c)
+	if !ok {
+		return format, nil, nil, false
+	}
+	conds = append(conds, page...)
+
 	// Filter dari user
 	upper := func(key string) string { return strings.ToUpper(strings.TrimSpace(c.Query(key))) }
 	if v := upper("airline"); v != "" {
@@ -509,6 +516,29 @@ func detailQuery(c *gin.Context, action string) (modelUser.UserFormats, bson.M, 
 		}
 	}
 	return format, bson.M{"$and": conds}, project, true
+}
+
+// detailPageConds: filter bar halaman Revenue / Manifest juga berlaku di
+// detail penumpang. page_airline, page_region, page_departure = daftar koma.
+func detailPageConds(c *gin.Context) (bson.A, bool) {
+	conds := bson.A{}
+	for _, p := range []struct {
+		key, field string
+		upper      bool
+	}{
+		{"page_airline", "airlfl", true},
+		{"page_region", "provnc", false},
+		{"page_departure", "depart", true},
+	} {
+		values, ok := listParam(c, p.key, p.upper)
+		if !ok {
+			return nil, false
+		}
+		if len(values) > 0 {
+			conds = append(conds, bson.M{p.field: bson.M{"$in": values}})
+		}
+	}
+	return conds, true
 }
 
 // Urutan baris detail (tabel & download sama)

@@ -8,7 +8,7 @@
 
 import { Plus, X } from "lucide-react";
 import { ReactNode, useRef, useState } from "react";
-import { AssetLayoutScrolly } from "./layout";
+import { AssetLayoutBar } from "./layout";
 import { TOOLBAR_H } from "./select";
 import { FIELD_BOX, FIELD_TEXT, FieldIcon } from "./field";
 
@@ -31,7 +31,7 @@ export function AssetToolbar({
   actions?: ReactNode;
 }) {
   return (
-    <AssetLayoutScrolly className="h-fit p-1">
+    <AssetLayoutBar>
       <div className="flex flex-col gap-2 p-1">
         {search && (
           <div className="flex justify-center">
@@ -77,7 +77,7 @@ export function AssetToolbar({
           </div>
         )}
       </div>
-    </AssetLayoutScrolly>
+    </AssetLayoutBar>
   );
 }
 

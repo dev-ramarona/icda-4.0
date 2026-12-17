@@ -6,7 +6,7 @@
 
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import type { TooltipContentProps } from "recharts";
-import { GRADIENT, GRADIENT_CSS } from "@/lib/kpi";
+import { GRADIENT, GRADIENT_CSS, SERIES } from "@/lib/kpi";
 import { delta, DeltaKind, deltaTone, Good } from "./lib";
 
 // Warna komposisi (NTA / YQ / YR): dari palet chart lama
@@ -130,7 +130,8 @@ export function ChartTooltip({
 
 // Gaya seri chart lama: batang gradasi biru (rugi merah-kuning),
 // pembanding (cost) garis merah putus-putus, garis konteks (LF) gradasi tebal
-export type SeriesStyle = "high" | "lf" | "cost";
+// context = garis ungu polos (metrik ke-4 / tambahan)
+export type SeriesStyle = "high" | "lf" | "cost" | "context";
 
 // Gradasi chart lama (id diberi prefix supaya unik per chart)
 export function ChartGradients({ id }: { id: string }) {
@@ -186,7 +187,12 @@ export function Swatch({
         />
       </svg>
     );
-  const bg = style === "lf" ? GRADIENT_CSS.lf : GRADIENT_CSS.high;
+  const bg =
+    style === "lf"
+      ? GRADIENT_CSS.lf
+      : style === "context"
+        ? SERIES.context
+        : GRADIENT_CSS.high;
   return bar ? (
     <span
       className="h-2.5 w-2.5 shrink-0 rounded-sm"

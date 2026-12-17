@@ -92,6 +92,7 @@ func main() {
 		pmtRevAggregates := "PMT:FLIGHT:REVENUE:AGGREGATES:VIEW"
 		flight.GET("/revenue-options", handlerPublic.RequireAnyPermit(pmtRevInsight, pmtRevAggregates), handlerFlight.RevenueOptions)
 		flight.GET("/revenue-insight", audit("VIEW", "FLIGHT", "REVENUE", "INSIGHT"), handlerPublic.RequirePermit(pmtRevInsight), handlerFlight.RevenueInsight)
+		flight.GET("/revenue-trend", handlerPublic.RequirePermit(pmtRevInsight), handlerFlight.RevenueTrend)
 		flight.GET("/revenue-aggregates", audit("VIEW", "FLIGHT", "REVENUE", "AGGREGATES"), handlerPublic.RequirePermit(pmtRevAggregates), handlerFlight.RevenueAggregates)
 		flight.GET("/revenue-aggregates/download", audit("DOWNLOAD", "FLIGHT", "REVENUE", "AGGREGATES"), handlerPublic.RequirePermit("PMT:FLIGHT:REVENUE:AGGREGATES:DOWNLOAD"), handlerFlight.RevenueAggregatesDownload)
 		// Detail penumpang: sub (REVENUE/MANIFEST) dicek lagi per format di handler
@@ -139,6 +140,7 @@ func main() {
 		pmtCargoAggregates := "PMT:FLIGHT:CARGO:AGGREGATES:VIEW"
 		flight.GET("/cargo-options", handlerPublic.RequireAnyPermit(pmtCargoInsight, pmtCargoAggregates), handlerFlight.CargoOptions)
 		flight.GET("/cargo-insight", audit("VIEW", "FLIGHT", "CARGO", "INSIGHT"), handlerPublic.RequirePermit(pmtCargoInsight), handlerFlight.CargoInsight)
+		flight.GET("/cargo-trend", handlerPublic.RequirePermit(pmtCargoInsight), handlerFlight.CargoTrend)
 		flight.GET("/cargo-aggregates", audit("VIEW", "FLIGHT", "CARGO", "AGGREGATES"), handlerPublic.RequirePermit(pmtCargoAggregates), handlerFlight.CargoAggregates)
 		flight.GET("/cargo-aggregates/download", audit("DOWNLOAD", "FLIGHT", "CARGO", "AGGREGATES"), handlerPublic.RequirePermit("PMT:FLIGHT:CARGO:AGGREGATES:DOWNLOAD"), handlerFlight.CargoAggregatesDownload)
 	}

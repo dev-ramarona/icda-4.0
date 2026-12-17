@@ -141,7 +141,9 @@ export default function ManifestView({
         periods={periodsFor(query.tab)}
         rangeLabel={start && end ? fmtPeriod(start, end) : undefined}
         pending={waiting}
-        onApply={(p) => replace({ ...p, rg: null, ds: null, de: null })}
+        onApply={(p) =>
+          replace({ ...p, rg: null, ds: null, de: null, page_detail: null })
+        }
         lead={
           tabs.length > 1 && (
             <ManifestTabPicker
@@ -335,7 +337,12 @@ function Trend({ data }: { data: ManifestInsight }) {
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={points}
-            margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+            margin={{
+              top: 8,
+              right: hasFlag && !stacked ? 0 : 12,
+              bottom: 0,
+              left: 0,
+            }}
           >
             <ChartGradients id="mf" />
             <CartesianGrid stroke={SERIES.grid} vertical={false} />

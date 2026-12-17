@@ -106,7 +106,11 @@ export default function CargoInsightView({
   const yieldKg = (m: RevenueMetric) => div(m.cargo, m.weight) ?? 0;
 
   // Sparkline: hari-hari baseline + hari dipilih, rentang ditulis di bawah
-  const days = data.history.filter(
+  // Hari yang data Join Flight-nya belum masuk tidak dipakai (tanggal dipilih tetap)
+  const history = data.history.filter(
+    (h) => h.joined !== false || Number(h.key) === data.date,
+  );
+  const days = history.filter(
     (h) => Number(h.key) >= data.baseline_from && Number(h.key) <= data.date,
   );
   const spark = (f: (m: RevenueMetric) => number) => days.map(f);
@@ -271,7 +275,8 @@ export default function CargoInsightView({
       </div>
 
       <Trends
-        history={data.history}
+        page="cargo"
+        history={history}
         date={data.date}
         historyFrom={data.history_from}
         metrics={CARGO_METRICS}

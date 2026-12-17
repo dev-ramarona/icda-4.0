@@ -35,6 +35,7 @@ export default function DetailFormatPicker({
   value,
   dateStart,
   dateEnd,
+  page,
   pending,
   onChange,
 }: {
@@ -42,12 +43,13 @@ export default function DetailFormatPicker({
   value: string;
   dateStart: string;
   dateEnd: string;
+  page: Record<string, string | undefined>; // filter bar halaman
   pending: boolean;
   onChange: (key: string) => void;
 }) {
   const [counts, countsSet] = useState<Record<string, number> | null>(null);
   const subs = [...new Set(formats.map((f) => f.sub))];
-  const range = `${dateStart}|${dateEnd}|${subs.join(",")}`;
+  const range = `${dateStart}|${dateEnd}|${subs.join(",")}|${Object.values(page).join("|")}`;
 
   // Jumlah baris dimuat di belakang (tidak menahan tabel)
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function DetailFormatPicker({
     let live = true;
     Promise.all(
       subs.map((s) =>
-        ActionDetailFormatCounts(s, dateStart, dateEnd || dateStart),
+        ActionDetailFormatCounts(s, dateStart, dateEnd || dateStart, page),
       ),
     ).then((all) => {
       if (live) countsSet(Object.assign({}, ...all));

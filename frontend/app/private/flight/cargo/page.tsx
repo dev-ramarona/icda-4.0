@@ -5,10 +5,12 @@ import {
   flightHome,
   LibHasPermit,
   PermitCargo,
+  PermitMaster,
   PermitFlight,
 } from "@/lib/permit";
 import { RevenueQuery } from "../models/revenue";
-import { activeDate } from "../handlers/revenue";
+import { activeDate, joinPending } from "../handlers/revenue";
+import { JoinPendingNote } from "../ui/revenue/join";
 import {
   cargoAggregateParams,
   GetCargoAggregates,
@@ -114,6 +116,13 @@ export default async function Page(props: {
             region={query.rg}
             origin={query.og}
           />
+          {joinPending(date, opts) && (
+            <JoinPendingNote
+              date={date}
+              ready={opts.ready ?? 0}
+              canUpload={PermitMaster.canUpload(token.permitkey, "JOINFLIGHT")}
+            />
+          )}
           <Dim>
             {insight && (
               <div id="insight" className="scroll-mt-24">

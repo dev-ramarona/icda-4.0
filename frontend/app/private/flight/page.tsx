@@ -17,6 +17,7 @@ import { RevenueQuery } from "./models/revenue";
 import FetchDetail from "./ui/detail/fetch";
 import {
   activeDate,
+  joinPending,
   aggregateParams,
   GetRevenueAggregates,
   GetRevenueInsight,
@@ -27,6 +28,7 @@ import FilterBar from "./ui/revenue/filterbar";
 import Insight from "./ui/revenue/insight";
 import Aggregates from "./ui/revenue/aggregates";
 import { ErrorBox } from "./ui/revenue/error";
+import { JoinPendingNote } from "./ui/revenue/join";
 import { dateToIso } from "./ui/revenue/lib";
 import PageSwitch, { flightPages, pageHref } from "./ui/cargo/switch";
 
@@ -112,6 +114,10 @@ export default async function Page(props: {
             canAggregates={canAggregates}
             canCargo={canCargo}
             canDownload={can(PermitFlight.aggregatesDownload)}
+            canJoinUpload={PermitMaster.canUpload(
+              token.permitkey,
+              "JOINFLIGHT",
+            )}
           />
         </Suspense>
       )}
@@ -140,12 +146,14 @@ async function RevenueCharts({
   canAggregates,
   canCargo,
   canDownload,
+  canJoinUpload,
 }: {
   query: RevenueQuery & queryFlightType;
   canInsight: boolean;
   canAggregates: boolean;
   canCargo: boolean;
   canDownload: boolean;
+  canJoinUpload: boolean;
 }) {
   const options = await GetRevenueOptions();
   const opts = options.data;
@@ -182,6 +190,13 @@ async function RevenueCharts({
             region={query.rg}
             origin={query.og}
           />
+          {joinPending(date, opts) && (
+            <JoinPendingNote
+              date={date}
+              ready={opts.ready ?? 0}
+              canUpload={canJoinUpload}
+            />
+          )}
           <Dim>
             {insight && (
               <div id="insight" className="scroll-mt-24">

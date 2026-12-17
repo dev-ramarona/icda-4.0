@@ -5,6 +5,9 @@ import { AssetStatus } from "./status";
 
 // Small trend line: history in muted ink, latest point in accent.
 // Nilai negatif (rugi) diberi titik merah; titik terakhir merah kalau loss.
+// Garis di SVG yang direntangkan (preserveAspectRatio none); titik digambar
+// sebagai elemen HTML supaya tetap bulat (bukan elips) dan tidak terpotong
+// di tepi (garis diberi jarak kiri-kanan).
 function Sparkline({ values, loss }: { values: number[]; loss?: boolean }) {
   const data = values.filter((v) => Number.isFinite(v));
   if (data.length < 2) return null;
@@ -13,53 +16,52 @@ function Sparkline({ values, loss }: { values: number[]; loss?: boolean }) {
   const span = max - min || 1;
   const w = 100;
   const h = 28;
-  const pad = 3;
+  const padY = 4;
+  const padX = 3;
   const points = data.map((v, i) => {
-    const x = (i / (data.length - 1)) * w;
-    const y = h - pad - ((v - min) / span) * (h - pad * 2);
+    const x = padX + (i / (data.length - 1)) * (w - padX * 2);
+    const y = h - padY - ((v - min) / span) * (h - padY * 2);
     return [x, y] as const;
   });
-  const last = points[points.length - 1];
+  const at = ([x, y]: readonly [number, number]) => ({
+    left: `${(x / w) * 100}%`,
+    top: `${(y / h) * 100}%`,
+  });
+  const lastLoss = loss || data[data.length - 1] < 0;
   return (
-    <svg
-      viewBox={`0 0 ${w} ${h}`}
-      preserveAspectRatio="none"
-      className="h-7 w-full overflow-visible"
-      aria-hidden="true"
-    >
-      <polyline
-        points={points.map((p) => p.join(",")).join(" ")}
-        fill="none"
-        stroke={SERIES.muted}
-        strokeWidth={2}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        vectorEffect="non-scaling-stroke"
-      />
+    <div className="relative h-7 w-full" aria-hidden="true">
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        preserveAspectRatio="none"
+        className="h-full w-full"
+      >
+        <polyline
+          points={points.map((p) => p.join(",")).join(" ")}
+          fill="none"
+          stroke={SERIES.muted}
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
       {data.map((v, i) =>
         v < 0 && i < data.length - 1 ? (
-          <circle
+          <span
             key={i}
-            cx={points[i][0]}
-            cy={points[i][1]}
-            r={2}
-            fill={GRADIENT.lowStart}
-            vectorEffect="non-scaling-stroke"
+            className="absolute h-1 w-1 -translate-1/2 rounded-full"
+            style={{ ...at(points[i]), background: GRADIENT.lowStart }}
           />
         ) : null,
       )}
-      <circle
-        cx={last[0]}
-        cy={last[1]}
-        r={3}
-        fill={
-          loss || data[data.length - 1] < 0 ? GRADIENT.lowStart : SERIES.primary
-        }
-        stroke="#fff"
-        strokeWidth={1.5}
-        vectorEffect="non-scaling-stroke"
+      <span
+        className="absolute h-2 w-2 -translate-1/2 rounded-full ring-[1.5px] ring-white"
+        style={{
+          ...at(points[points.length - 1]),
+          background: lastLoss ? GRADIENT.lowStart : SERIES.primary,
+        }}
       />
-    </svg>
+    </div>
   );
 }
 

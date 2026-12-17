@@ -5,7 +5,8 @@
 // tabel) dan cari. Download memakai filter yang sama.
 
 import { AssetDownload } from "@/assets/download";
-import { AssetInput, AssetSelect } from "@/assets/input";
+import { AssetInput } from "@/assets/input";
+import { AssetFilterSelect } from "@/assets/select";
 import AssetLayoutGrid from "@/assets/layout";
 import { AssetBusy } from "@/assets/loading";
 import AssetPagination from "@/assets/pagination";
@@ -129,28 +130,30 @@ export default function LogsView({
             >
               <CalendarDays className="w-4 text-slate-400" />
             </AssetInput>
-            <AssetSelect
-              className="w-48"
-              queryKey="action"
-              prefix="Action"
-              selectVal={["ALL", ...LOG_ACTIONS]}
-              queryVal={querys.action || "ALL"}
-              needQuery={true}
-              resetQuery={{ page: null }}
-            >
-              <Filter className="w-4 text-slate-400" />
-            </AssetSelect>
-            <AssetSelect
-              className="w-44"
-              queryKey="menu"
-              prefix="Menu"
-              selectVal={["ALL", "FLIGHT", "MASTER", "USER"]}
-              queryVal={querys.menu || "ALL"}
-              needQuery={true}
-              resetQuery={{ page: null }}
-            >
-              <LayoutGrid className="w-4 text-slate-400" />
-            </AssetSelect>
+            <AssetFilterSelect
+              label="Action"
+              highlight
+              icon={<Filter />}
+              value={querys.action || "ALL"}
+              onChange={(v) => replace({ action: v, page: "" })}
+              options={[
+                ["ALL", "All"],
+                ...LOG_ACTIONS.map((a): [string, string] => [a, a]),
+              ]}
+            />
+            <AssetFilterSelect
+              label="Menu"
+              highlight
+              icon={<LayoutGrid />}
+              value={querys.menu || "ALL"}
+              onChange={(v) => replace({ menu: v, page: "" })}
+              options={[
+                ["ALL", "All"],
+                ["FLIGHT", "FLIGHT"],
+                ["MASTER", "MASTER"],
+                ["USER", "USER"],
+              ]}
+            />
           </div>
         </AssetToolbar>
 

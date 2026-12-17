@@ -174,6 +174,8 @@ func RevenueOptions(c *gin.Context) {
 		resp["regions"] = ids(out[0].Regions)
 		if len(out[0].Dates) > 0 {
 			resp["min"], resp["max"] = out[0].Dates[0].Min, out[0].Dates[0].Max
+			// Tanggal default: data Join Flight sudah masuk
+			resp["ready"] = readyDate(out[0].Dates[0].Min, out[0].Dates[0].Max)
 		}
 	}
 	c.JSON(http.StatusOK, resp)
@@ -203,6 +205,8 @@ type revMetric struct {
 	Awb          float64 `bson:"-" json:"awb"`
 	Pieces       float64 `bson:"-" json:"pieces"`
 	CargoFlights float64 `bson:"-" json:"cargo_flights"` // penerbangan berkargo
+	// Joined = data Join Flight tanggal ini sudah masuk (history per hari)
+	Joined bool `bson:"-" json:"joined"`
 }
 
 func (m *revMetric) add(o revMetric) {
@@ -375,19 +379,22 @@ func RevenueInsight(c *gin.Context) {
 	}
 
 	// History per hari + kargo, baseline = jumlah hari-hari sebelum tanggal dipilih
+	// Hanya hari yang data join-nya sudah masuk (lihat handler_flight_join.go)
 	from, to := yymmddOf(baseFrom), yymmddOf(baseTo)
+	joined := joinedCheck(date)
 	baseline := revMetric{}
 	for i := range histOut {
 		d, _ := histOut[i].Key.(int32)
 		histOut[i].Cargo = cargo[d].Rev
 		histOut[i].Weight = cargo[d].Cw
-		if d >= from && d <= to {
+		histOut[i].Joined = joined(d)
+		if d >= from && d <= to && histOut[i].Joined {
 			baseline.add(histOut[i])
 		}
 	}
 	baselineDays := 0
 	if !baseTo.Before(baseFrom) {
-		baselineDays = int(baseTo.Sub(baseFrom).Hours()/24) + 1
+		baselineDays = countJoined(baseFrom, baseTo, joined)
 	}
 	summary := revMetric{Key: date}
 	if len(dayOut) > 0 && len(dayOut[0].Summary) > 0 {
@@ -413,7 +420,8 @@ func RevenueInsight(c *gin.Context) {
 		"history_from":  yymmddOf(histFrom),
 		"baseline":      baseline,
 		"baseline_from": from, "baseline_to": to, "baseline_days": baselineDays,
-		"hours": []revMetric{}, "slots": []revMetric{},
+		"date_joined": joined(date),
+		"hours":       []revMetric{}, "slots": []revMetric{},
 		"prime_from": yymmddOf(primeFrom), "prime_days": int(day.Sub(primeFrom).Hours()/24) + 1,
 		"weekdays": weekdays,
 	}
@@ -1135,7 +1143,20 @@ func RevenueAggregatesDownload(c *gin.Context) {
 			handlerPublic.CSVColumn{Key: "row_type", Label: "Row", Kind: handlerPublic.CSVText},
 			handlerPublic.CSVColumn{Key: "marketing_flight", Label: "Marketing flight", Kind: handlerPublic.CSVText})
 	}
-	for _, col := range res.Columns {
+	// Tampilan Flight: identitas flight selalu ikut (di layar selalu tampil
+	// sebagai kolom pertama "Flight"), walau tidak ada di format role
+	shown := slices.Clone(res.Columns)
+	if res.Group == "" {
+		ids := []aggColumn{}
+		for _, k := range []string{"date_operating", "airline_operating", "flight_number_operating"} {
+			if !slices.ContainsFunc(shown, func(c aggColumn) bool { return c.Key == k }) {
+				col, _ := aggColumnOf(k)
+				ids = append(ids, col)
+			}
+		}
+		shown = append(ids, shown...)
+	}
+	for _, col := range shown {
 		cols = append(cols, handlerPublic.CSVColumn{Key: col.Key, Label: col.Title, Kind: aggCSVKind(col.Type)})
 	}
 	rows := make([][]string, 0, len(res.Rows)+1)

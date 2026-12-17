@@ -134,6 +134,10 @@ func DetailFormatCounts(c *gin.Context) {
 		return
 	}
 	sub := strings.ToUpper(c.Query("sub"))
+	page, ok := detailPageConds(c)
+	if !ok {
+		return
+	}
 	findRole, ok := roleFilter(c)
 	if !ok {
 		return
@@ -170,6 +174,7 @@ func DetailFormatCounts(c *gin.Context) {
 				conds = append(conds, bson.M{k: v})
 			}
 			conds = append(conds, formatConds(f.Filters)...)
+			conds = append(conds, page...)
 			n, err := table.CountDocuments(ctx, bson.M{"$and": conds})
 			if err != nil {
 				log.Printf("detail format count %s gagal: %v", f.Key, err)

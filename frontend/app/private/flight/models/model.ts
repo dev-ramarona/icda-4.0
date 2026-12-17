@@ -128,7 +128,18 @@ export const detailKeys = [
   "route_detail",
   "search_detail",
   "page_detail",
+  // Filter bar halaman (airline / region / origin, daftar koma): detail ikut
+  "al",
+  "rg",
+  "og",
 ] as const;
+
+// Filter bar halaman -> parameter backend detail (tabel, download, jumlah)
+export const detailPageParams = (q: DetailQuery) => ({
+  page_airline: q.al,
+  page_region: q.rg,
+  page_departure: q.og,
+});
 export type DetailQuery = Partial<Record<(typeof detailKeys)[number], string>>;
 
 export function pickDetailQuery(querys: object): DetailQuery {
